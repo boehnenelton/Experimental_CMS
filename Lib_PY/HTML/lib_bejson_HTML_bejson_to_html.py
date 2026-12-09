@@ -1,13 +1,14 @@
 """
-Library:        lib_bejson_HTML_bejson_to_html.py
-Family:         HTML
-Description:    Core transformer for converting BEJSON data into BECSS HTML3 components.
-Version:        3.0.0
-Date:           2026-05-29
-Author:         Elton Boehnen
-Contact:        eltonboehnen@gmail.com | boehnenelton2024.pages.dev | github.com/boehnenelton
-Format_Creator: Elton Boehnen
-RELATIONAL_ID:  2f8db7a5-c0e2-409f-8f4d-c1fa6b1cc8fd
+Library:         lib_bejson_HTML_bejson_to_html.py
+Family:          HTML
+Module Purpose:  Implements runtime functionality and logic for lib_bejson_HTML_bejson_to_html.py.
+Architecture:    BEJSON 104 Ecosystem Component maintaining strict schema integrity, field map caching, and standardized runtime contracts.
+Version:         3.0.0
+Release_Version: 300
+Date:            2026-05-29
+Author:          Elton Boehnen · boehnenelton2024@gmail.com · boehnenelton2024.pages.dev · github.com/boehnenelton
+Format_Creator:  Elton Boehnen
+RELATIONAL_ID:   2f8db7a5-c0e2-409f-8f4d-c1fa6b1cc8fd
 """
 
 import json
@@ -15,7 +16,7 @@ import html as html_mod
 from datetime import datetime
 
 # Import components
-from lib_bejson_HTML_html3_body import html_card, html_brutal_table, html_subtabs, html_tab_content
+from .lib_bejson_HTML_html3_body import html_card, html_brutal_table, html_subtabs, html_tab_content
 
 def bejson_to_html_viewer(bejson_doc):
     """

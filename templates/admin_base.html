@@ -203,6 +203,23 @@
         .c-footer a { color: var(--primary); text-decoration: none; }
     </style>
     
+    <meta name="csrf-token" content="{{ csrf_token() }}">
+    <script>
+    (function(){
+      const origFetch = window.fetch;
+      window.fetch = function(input, init) {
+        init = init || {};
+        const m = (init.method || "GET").toUpperCase();
+        if (["POST","PUT","DELETE","PATCH"].includes(m)) {
+          const meta = document.querySelector('meta[name="csrf-token"]');
+          if (meta) {
+            init.headers = Object.assign({}, init.headers || {}, {"X-CSRF-Token": meta.content});
+          }
+        }
+        return origFetch.call(this, input, init);
+      };
+    })();
+    </script>
 </head>
 <body>
     <header class="c-header">
@@ -222,7 +239,7 @@
                 System Orbit
             </div>
             <div class="c-sidebar__top">
-                {{ sidebar_html | safe }}
+                {% include "_admin_sidebar.html" %}
             </div>
             <div class="c-sidebar__bottom">
                 TERMINAL // <span>ACTIVE</span>

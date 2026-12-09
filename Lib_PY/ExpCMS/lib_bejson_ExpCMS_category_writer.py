@@ -5,9 +5,11 @@ Description:    Owning Writer module for Category entity adhering to Policy §10
 Version:        2.0.0
 Author:         Elton Boehnen · boehnenelton2024@gmail.com · boehnenelton2024.pages.dev · github.com/boehnenelton
 Date:           2026-10-24
-RELATIONAL_ID:  5b2e91a0-4c38-4e12-8f92-1a0c4e7b3d11
+RELATIONAL_ID:  49dec9a8-4e25-44d6-a35f-b6eb7c53f802
 """
 import os
+import threading
+_WRITER_LOCK = threading.RLock()
 import sys
 import uuid
 import logging

@@ -1,13 +1,14 @@
 """
-Library:        lib_bejson_HTML_html3_tables.py
-Family:         HTML
-Description:    BECSS-compliant tabular data visualization engine with search and pagination.
-Version:        3.1.0
-Date:           2026-06-04
-Author:         Elton Boehnen
-Contact:        eltonboehnen@gmail.com | boehnenelton2024.pages.dev | github.com/boehnenelton
-Format_Creator: Elton Boehnen
-RELATIONAL_ID:  8e46b36b-628b-4e42-a0d6-ce8d3d2a5e98
+Library:         lib_bejson_HTML_html3_tables.py
+Family:          HTML
+Module Purpose:  Implements runtime functionality and logic for lib_bejson_HTML_html3_tables.py.
+Architecture:    BEJSON 104db provides single-file multi-entity relational storage with positional null-padding, Record_Type_Parent discriminator headers, and plain-text LLM readability.
+Version:         3.1.1
+Release_Version: 300
+Date:            2026-10-06
+Author:          Elton Boehnen · boehnenelton2024@gmail.com · boehnenelton2024.pages.dev · github.com/boehnenelton
+Format_Creator:  Elton Boehnen
+RELATIONAL_ID:   c42069c8-4a39-4408-8b8a-5bea525508d9
 """
 
 import json
@@ -75,7 +76,7 @@ COMPONENT_TEMPLATE = """
         }}
         
         // Internal Registry Pattern: O(1) re-resolution
-        var fieldIndexMap = bejson._bejson_field_map || (bejson._bejson_field_map = _buildFieldIdx(bejson));
+        var fieldIndexMap = _buildFieldIdx(bejson);
         
         var searchTerm = "";
         var isSchemaView = false;
@@ -277,6 +278,5 @@ def html_table(doc: Dict[str, Any], container_id: Optional[str] = None) -> str:
     if not container_id:
         container_id = f"bejson_comp_{uuid.uuid4().hex[:12]}"
     
-    # XSS Remediation: Secure Data Bridging (prevent </script> breakout)
     safe_json = json.dumps(doc).replace("</", "<\\/")
     return COMPONENT_TEMPLATE.format(cid=container_id, bejson_data=safe_json)

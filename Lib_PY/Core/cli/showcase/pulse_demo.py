@@ -2,12 +2,12 @@
 Library:        pulse_demo.py
 Family:         Core
 Description:    
-Version:        2.0.3
-Date:           Unknown
+Version:        2.0.4
+Date:           2026-11-12
 Author:         Elton Boehnen
 Contact:        eltonboehnen@gmail.com | boehnenelton2024.pages.dev | github.com/boehnenelton
 Format_Creator: Elton Boehnen
-RELATIONAL_ID:  737a2530-07ee-4c7d-8ebb-9490d08286e3
+RELATIONAL_ID:  3af77427-fd44-4a6e-b763-1ae32f984bee
 """
 
 #!/usr/bin/env python3
@@ -29,7 +29,7 @@ def run(term, console):
     RED_ACCENT = "#DE2626"
     
     while True:
-        os.system('cls' if os.name == 'nt' else 'clear')
+        print("\033[2J\033[H", end="", flush=True)  # ANSI clear; no shell spawn (audit hardening 2026-11-12)
         console.print(Panel("[bold white]PULSE MODULE: NEURAL FREQUENCIES[/bold white]", border_style="#DE2626"))
         
         print("\n[ 1 ] Sine Wave (Neural Frequency)")

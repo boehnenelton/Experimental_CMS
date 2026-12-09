@@ -1,14 +1,18 @@
 """
 Library:         lib_bejson_Core_bejson_chunking.py
 Family:          Core
-Module Purpose:  Standardized BEJSON project chunking engine. Ported 1:1 from CLI_Chunker.py's Chunked-104 (104a) schema logic so all four language families (PY/JS/TS/SH) produce byte-identical documents from the same directory. Also implements the MFDB 1.32 packaging extension: chunking an entire MFDB database (manifest + entity files) into a single Chunked-104a document as an alternative to the 1.31 zip container. 1.31 zip-based MFDB databases remain fully valid and unaffected — 1.32 only adds an optional packaging format. MFDB validation logic (is/validate_mfdb132_package, detect_mfdb_in_chunk) has been relocated to lib_bejson_Core_mfdb_validator.py — this file now only packages/unpacks and calls back into the validator. MFDB132Archive adds a full session-based mount protocol for 132 packages, mirroring MFDBArchive (131) with unchunk/ rechunk replacing unzip/rezip. Session_Is_Mounted and Mount_Path document headers are now live mount-state markers.
-Architecture:    MFDB provides multi-file database federation coordinating a 104a central manifest (104a.mfdb.bejson) with dense 104 entity tables, supporting atomic transaction locks and cross-disk relational foreign keys.
-Version:         1.9.0
+Module Purpose:  Chunked-104a project packaging (directory <-> one 104a document) plus MFDB-132 archive create/validate/unpack (MFDB in one Chunked-104a file).
+Architecture:    Chunked-104a packaging: a directory tree stored as one BEJSON 104a document, and MFDB-132, which packs an entire MFDB (manifest + entity files) into one Chunked-104a document. Neither is BEJSON 104db.
+Format_Scope:    Chunked-104a and MFDB-132 packaging (NOT 104db)
+Glossary:        BEJSON 104, 104a and 104db are the three file formats (Format_Version). 104db = ONE file holding 2+ entity types
+                 (Record_Type_Parent discriminator, null-padding). MFDB is NOT a format and NOT 104db: it is a layer made of one 104a manifest
+                 (104a.mfdb.bejson) plus dense 104 entity files linked by Parent_Hierarchy. MFDB-132 = an MFDB packed into one Chunked-104a document.
+Version:         1.9.5
 Release_Version: 300
-Date:            2026-08-08
+Date:            2026-11-12
 Author:          Elton Boehnen · boehnenelton2024@gmail.com · boehnenelton2024.pages.dev · github.com/boehnenelton
 Format_Creator:  Elton Boehnen
-RELATIONAL_ID:   7a7306a6-3de4-4e29-96f5-1c7d8d5731e4
+RELATIONAL_ID:   3e8894c4-5796-4612-b819-50067094906a
 """
 
 import base64
@@ -59,12 +63,13 @@ MFDB_MANIFEST_FILENAME = "104a.mfdb.bejson"
 MFDB_CHUNK_SCHEMA_VERSION = "1.32"
 
 
+# ISO-8601 UTC timestamp string used for chunk-document headers.
 def bejson_core_chunking_get_timestamp() -> str:
     """ISO 8601 UTC timestamp, matching bejson_utility_get_timestamp()."""
-    import time
     return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
 
 
+# True if the file should be treated as binary (stored base64) when chunking; same detection rule as the CLI chunker.
 def bejson_core_chunking_is_binary(file_path) -> bool:
     """Detection logic matching official chunker tools (unchanged from CLI_Chunker.py)."""
     try:
@@ -75,25 +80,20 @@ def bejson_core_chunking_is_binary(file_path) -> bool:
         return True
 
 
+# SHA-256 hex digest of raw file bytes: the File_Hash stored per row. Used for change detection and corruption checks, not as a signature.
 def bejson_core_chunking_hash_file_bytes(raw_bytes: bytes) -> str:
     """
     SHA-256 hash (hex digest) used for the Chunked-104/104a schema's
     File_Hash field (corruption/change detection, not a security
     signature).
 
-    LIB-C2 fix (2026-08-08): was SHA-1. Low severity as a corruption
-    checksum, but SHA-1 is deprecated; SHA-256 costs nothing here.
-    Straight swap, no migration path -- same convention already used
-    elsewhere in this ecosystem (e.g. mfdb_chunker.py purges and
-    re-chunks clean on schema mismatch rather than migrating in place).
-    Any file's stored File_Hash predating this change will simply not
-    match on the next re-chunk/change-detection pass, which is
-    self-correcting (the file gets re-hashed with the new algorithm and
-    stored going forward) rather than destructive.
+    File_Hash values are compared on re-chunk; a stored hash that does not match is re-hashed and
+    stored, so change detection is self-correcting.
     """
     return hashlib.sha256(raw_bytes).hexdigest()
 
 
+# Computes the next Package_Version string from a prior chunk document (or the first one). Package_Version tracks chunk-document releases; it is unrelated to Format_Version.
 def bejson_core_chunking_bump_package_version(prior_doc: Optional[Dict[str, Any]]) -> str:
     """
     Package_Version tracking, mirroring the project schema tracker's
@@ -115,6 +115,8 @@ def bejson_core_chunking_bump_package_version(prior_doc: Optional[Dict[str, Any]
         return "1"
 
 
+# Packs a directory tree into one Chunked-104a document: Fields describe a file (name, extension, relative path, content, hash, binary flag), Values hold one row per file. Chunked-104a: a whole directory stored in ONE BEJSON 104a document (one row per file). Not 104db, not MFDB.
+# Filters: version label, extension list, excluded directories.
 def bejson_core_chunking_create_chunked_104(target_dir: str, version: str = "latest",
                                              extensions: Optional[List[str]] = None,
                                              exclude_dirs: Optional[List[str]] = None,
@@ -185,13 +187,7 @@ def bejson_core_chunking_create_chunked_104(target_dir: str, version: str = "lat
         "Schema_Version": "1.0.1",
         "Schema_Description": "Standard schema for chunking single projects.",
         "Chunk_Date": bejson_core_chunking_get_timestamp()[:10],
-        # LIB-D3 fix (2026-08-08): this top-level session header used to be
-        # named "Is_Mounted" -- identical to the per-row Fields[] entry
-        # (a real boolean, one per file). Same name, two different
-        # meanings and even two different types (this header was a
-        # *string* "True"/"False", not a JSON boolean) at two different
-        # levels of the same doc. Renamed to Session_Is_Mounted and now a
-        # real boolean to remove the collision and the type mismatch.
+        # Session-level mount flag (real boolean); distinct from the per-row Is_Mounted field in Fields[].
         "Session_Is_Mounted": False,
         "Mount_Path": "",
         "Package_Version": package_version or "1",
@@ -201,6 +197,7 @@ def bejson_core_chunking_create_chunked_104(target_dir: str, version: str = "lat
     }
 
 
+# Restores the files of a Chunked-104a document to output_dir (Is_Binary decides text vs base64 decode). Returns the number of files written. Paths are checked so a row cannot escape output_dir.
 def bejson_core_chunking_unchunk_chunked_104(doc: Dict[str, Any], output_dir: str) -> int:
     """
     Restores files from a Chunked-104a document back to disk. Is_Binary picks
@@ -237,6 +234,7 @@ def bejson_core_chunking_unchunk_chunked_104(doc: Dict[str, Any], output_dir: st
 LOCK_FILE_132 = ".mfdb132_lock"
 
 
+# SHA-256 of a file on disk (streamed). Used for chunk integrity checks.
 def _calculate_chunk_hash(file_path: str) -> str:
     sha256 = hashlib.sha256()
     with open(file_path, "rb") as f:
@@ -245,13 +243,15 @@ def _calculate_chunk_hash(file_path: str) -> str:
     return sha256.hexdigest()
 
 
+# Writes the session headers Session_Is_Mounted and Mount_Path into a chunk document on disk. Any in-memory _bejson_field_map key is removed first so the cache is never written to disk.
 def _set_chunk_doc_headers(chunk_doc_path: str, is_mounted: bool, mount_path: str) -> None:
     """Update Session_Is_Mounted / Mount_Path headers in a chunk doc file on disk."""
     try:
         with open(chunk_doc_path, "r", encoding="utf-8") as f:
             doc = json.load(f)
+        doc.pop("_bejson_field_map", None)  # never rewrite an in-memory cache to disk
         doc["Session_Is_Mounted"] = bool(is_mounted)
-        doc.pop("Is_Mounted", None)  # migrate any doc still on the old key
+        doc.pop("Is_Mounted", None)  # Session_Is_Mounted is the only document-level mount flag
         doc["Mount_Path"] = mount_path
         with open(chunk_doc_path, "w", encoding="utf-8") as f:
             json.dump(doc, f, indent=2)
@@ -272,6 +272,8 @@ class MFDB132Archive:
                 mounted, empty string when not.
     """
 
+    # Chunked-104a session step: extracts the document into a workspace directory, takes a '132' session lock and sets Session_Is_Mounted / Mount_Path. sticky=True reuses valid extracted files.
+    # If the chunk document holds a packaged MFDB (MFDB-132), the workspace is an ordinary MFDB directory (104a manifest + 104 entity files).
     @staticmethod
     def mount(chunk_doc_path: str, target_dir: str,
               force: bool = False, sticky: bool = True) -> str:
@@ -347,6 +349,7 @@ class MFDB132Archive:
 
         return str(manifest_path.absolute())
 
+    # Re-chunks the mounted workspace back into the chunk document (atomic). With validate=True it refuses to write if validation fails. Returns the output path.
     @staticmethod
     def commit(mount_dir: str, output_path: Optional[str] = None,
                validate: bool = True) -> str:
@@ -406,6 +409,7 @@ class MFDB132Archive:
         _set_chunk_doc_headers(dest_path, True, str(mount_p.absolute()))
         return dest_path
 
+    # Recovery helper: re-extracts a single file from the chunk document into the mounted workspace.
     @staticmethod
     def resurrect_file(mount_dir: str, relative_path: str) -> bool:
         """
@@ -449,6 +453,7 @@ class MFDB132Archive:
             logging.warning(f"[MFDB132] resurrect_file failed for {relative_path}: {e}")
         return False
 
+    # Releases the 132 session lock and clears Session_Is_Mounted / Mount_Path; with cleanup=True also removes the workspace.
     @staticmethod
     def unmount(mount_dir: str, cleanup: bool = True) -> None:
         """
@@ -480,6 +485,8 @@ class MFDB132Archive:
 # is purely additive — nothing about the 1.31 disk layout or validation rules
 # changes.
 
+# MFDB-132 packaging: reads an MFDB directory (the 104a manifest 104a.mfdb.bejson + its 104 entity files) and stores all of it in ONE Chunked-104a document.
+# MFDB-132 is a packaging wrapper around an ordinary MFDB; it does not change the MFDB structure and is not 104db.
 def bejson_core_chunking_create_mfdb132_package(mfdb_root_dir: str, db_name: str,
                                                  extensions: Optional[List[str]] = None,
                                                  exclude_dirs: Optional[List[str]] = None,
@@ -532,6 +539,7 @@ def bejson_core_chunking_create_mfdb132_package(mfdb_root_dir: str, db_name: str
 
 
 
+# True if a Chunked-104a document is a packaged MFDB-132 (it contains an MFDB manifest and entity files as rows).
 def bejson_core_chunking_is_mfdb132_package(doc: Dict[str, Any]) -> bool:
     """
     Discovery check: True if this Chunked-104a document represents a packaged
@@ -543,6 +551,7 @@ def bejson_core_chunking_is_mfdb132_package(doc: Dict[str, Any]) -> bool:
     return mfdb_validator_is_mfdb132_package(doc)
 
 
+# Level-1 validation of an MFDB-132 package document: required rows (manifest, entity files) present and consistent. Returns a result dict (valid, errors, warnings).
 def bejson_core_chunking_validate_mfdb132_package(doc: Dict[str, Any]) -> Dict[str, Any]:
     """
     Level 1 validation for a chunked MFDB 1.32 package.
@@ -553,6 +562,7 @@ def bejson_core_chunking_validate_mfdb132_package(doc: Dict[str, Any]) -> Dict[s
     return mfdb_validator_validate_mfdb132_package(doc)
 
 
+# Unpacks an MFDB-132 package into a normal MFDB directory layout (104a manifest + 104 entity files). Returns (files_written, info dict).
 def bejson_core_chunking_unchunk_mfdb132_package(doc: Dict[str, Any], output_dir: str) -> Tuple[int, Dict[str, Any]]:
     """
     Restores a chunked MFDB 1.32 package back to a standard 1.31-layout
@@ -562,10 +572,8 @@ def bejson_core_chunking_unchunk_mfdb132_package(doc: Dict[str, Any], output_dir
 
     Note: binary files (Is_Binary=True rows) ARE restored -- File_Content is
     base64-decoded back to raw bytes by bejson_core_chunking_unchunk_chunked_104.
-    (This docstring previously said binary content was dropped; that was true
-    before the 2026-07-14 fix and was stale. MFDB entity files and manifests
-    are always text/JSON regardless, so this only ever mattered for other
-    binary assets left inside the MFDB directory -- which now round-trip too.)
+    MFDB entity files and manifests are always text/JSON; binary assets left inside the MFDB directory
+    also round-trip.
     """
     validation = bejson_core_chunking_validate_mfdb132_package(doc)
     count = bejson_core_chunking_unchunk_chunked_104(doc, output_dir)
@@ -582,9 +590,9 @@ def bejson_core_chunking_unchunk_mfdb132_package(doc: Dict[str, Any], output_dir
 
 
 # ── MFDB-in-chunk deep detection (validator extension) ─────────────────────
-# Relocated to lib_bejson_Core_mfdb_validator.py (2026-07-13). Kept here as a
-# thin wrapper for callers already importing it from the chunking library.
+# Thin wrapper over lib_bejson_Core_mfdb_validator.py, exposed through the chunking library.
 
+# Scans any Chunked-104a document for an embedded, valid MFDB and reports where its manifest and entity rows are. Read-only.
 def bejson_core_chunking_detect_mfdb_in_chunk(doc: Dict[str, Any]) -> Dict[str, Any]:
     """
     Scans any Chunked-104a document for an embedded, valid MFDB database.
@@ -603,9 +611,8 @@ def bejson_core_chunking_detect_mfdb_in_chunk(doc: Dict[str, Any]) -> Dict[str, 
 # Everything below (bejson_core_chunking_mfdb_*) is a distinct function set,
 # same file/family, for the OTHER schema in the ecosystem: mfdb_chunker.py's
 # rolling multi-version layout (manifest + entity split, one entity file
-# holds ALL versions as rows, distinguished by a 'version' field). As of the
-# 2026-08-02 convergence both schemas share the same per-file field
-# vocabulary (File_Name/File_Extension/Relative_Path/File_Content/File_Hash/
+# holds ALL versions as rows, distinguished by a 'version' field). Both schemas share the same
+# per-file field vocabulary (File_Name/File_Extension/Relative_Path/File_Content/File_Hash/
 # Is_Binary/Is_Mounted) -- rolling MFDB entities just add 'version' on top.
 # This section is the detection + dispatch layer that lets calling code hand
 # it ANY of the four known doc shapes and get the right restore behavior
@@ -625,12 +632,12 @@ BEJSON_CORE_CHUNKING_MFDB_SCHEMA_ENTITY_LEGACY = "mfdb_entity_legacy"
 BEJSON_CORE_CHUNKING_MFDB_SCHEMA_CHUNKED_104A  = "chunked_104a"
 BEJSON_CORE_CHUNKING_MFDB_SCHEMA_UNKNOWN       = "unknown"
 
-# Field names a current-generation MFDB entity row must have (post-convergence).
+# Field names a current MFDB entity row must have.
 _MFDB_ENTITY_FIELD_NAMES = {
     "version", "File_Name", "File_Extension", "Relative_Path",
     "File_Content", "File_Hash", "Is_Binary", "Is_Mounted",
 }
-# Field names the OLD (pre-convergence) MFDB entity schema used.
+# Field names of the lowercase MFDB entity schema (see SCHEMA_MFDB_ENTITY_v5); detected as the "mfdb_entity_legacy" shape.
 _MFDB_ENTITY_LEGACY_FIELD_NAMES = {
     "version", "file_path", "file_name", "content", "is_binary", "is_base64",
 }
@@ -639,6 +646,7 @@ _CHUNKED_104A_FIELD_NAMES = {f["name"] for f in CHUNKED_104_FIELDS}
 _mfdb_field_map_cache: Dict[Tuple[str, ...], Dict[str, int]] = {}
 
 
+# Field-name -> index map for a chunk document, cached per distinct Fields signature (no hardcoded positions).
 def bejson_core_chunking_mfdb_get_field_map(doc: Dict[str, Any]) -> Dict[str, int]:
     """Field Map Indexing, cached per distinct Fields signature -- authoritative
     over positional hard-coding, per standing convention."""
@@ -651,6 +659,7 @@ def bejson_core_chunking_mfdb_get_field_map(doc: Dict[str, Any]) -> Dict[str, in
     return fmap
 
 
+# Classifies a chunk document's field layout among the known chunk shapes (Chunked-104a file rows, MFDB entity rows, MFDB manifest rows, and the lowercase variants). Pure structure check.
 def bejson_core_chunking_mfdb_detect_schema(doc: Dict[str, Any]) -> str:
     """Structural detection across all four known chunk doc shapes."""
     records_type = doc.get("Records_Type")
@@ -669,6 +678,7 @@ def bejson_core_chunking_mfdb_detect_schema(doc: Dict[str, Any]) -> str:
     return BEJSON_CORE_CHUNKING_MFDB_SCHEMA_UNKNOWN
 
 
+# Checks that a chunk document's MFDB package version is one of the known versions (1.31, 1.32, 1.38). Version here is the MFDB package/convention version, not a BEJSON Format_Version.
 def bejson_core_chunking_mfdb_check_version(
     doc: Dict[str, Any],
     known_versions: Tuple[str, ...] = ("1.31", "1.32", "1.38"),
@@ -689,6 +699,7 @@ def bejson_core_chunking_mfdb_check_version(
     return None
 
 
+# Restores a rolling multi-version MFDB chunk (manifest + entity split, all versions as rows) into a directory; version selects which release to extract.
 def bejson_core_chunking_mfdb_unchunk(doc: Dict[str, Any], output_dir: str,
                                        version: Optional[str] = None,
                                        manifest_dir: Optional[Path] = None) -> Dict[str, Any]:

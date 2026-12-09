@@ -9,6 +9,7 @@
         Environment registry — key/value pairs injected into every page build.
     </p>
     <form method="POST" style="display: flex; flex-direction: column; gap: 16px;">
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         {% for key, value in configs.items() %}
         <div>
             <label>{{ key }}</label>

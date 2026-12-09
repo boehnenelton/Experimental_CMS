@@ -12,6 +12,7 @@
         <div style="display: flex; gap: 16px; flex-wrap: wrap;">
             <form action="/media/upload" method="POST" enctype="multipart/form-data"
                   style="display: flex; flex-direction: column; gap: 8px; flex: 1; min-width: 240px;">
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                 <label class="u-text-muted" style="font-size: 0.75rem; font-family: var(--font-mono); text-transform: uppercase;">Upload Files</label>
                 <input type="file" name="files" multiple
                        style="font-size: 0.75rem; background: var(--bg-alt); padding: 8px; border-radius: 4px; border: 1px solid var(--border); color: var(--text-main);">
@@ -19,6 +20,7 @@
             </form>
             <form action="/media/upload" method="POST" enctype="multipart/form-data"
                   style="display: flex; flex-direction: column; gap: 8px; flex: 1; min-width: 240px;">
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                 <label class="u-text-muted" style="font-size: 0.75rem; font-family: var(--font-mono); text-transform: uppercase;">Bulk Folder Import</label>
                 <input type="file" name="files" webkitdirectory directory
                        style="font-size: 0.75rem; background: var(--bg-alt); padding: 8px; border-radius: 4px; border: 1px solid var(--border); color: var(--text-main);">
@@ -33,6 +35,7 @@
             YouTube Video widget in the page editor.
         </p>
         <form action="/media/video/add" method="POST" style="display: flex; gap: 12px; flex-wrap: wrap; align-items: flex-end;">
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
             <div style="flex: 2; min-width: 240px;">
                 <label class="u-text-muted" style="display:block; font-size: 0.75rem; font-family: var(--font-mono); text-transform: uppercase; margin-bottom:6px;">YouTube URL</label>
                 <input type="text" name="video_url" placeholder="https://www.youtube.com/watch?v=..." required
@@ -61,6 +64,7 @@
                 </button>
                 <form method="POST" action="/media/video/delete/{{ v.video_uuid }}"
                       onsubmit="return confirm('Remove {{ v.title or v.video_id }} from the library?')" style="display:contents;">
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                     <button type="submit"
                             style="background: rgba(222,38,38,0.8); border: none; color: #fff; padding: 6px 12px; border-radius: 4px; cursor: pointer; font-size: 0.7rem; font-weight: 700; text-align: center;">
                         DELETE
@@ -95,6 +99,7 @@
                     </button>
                     <form method="POST" action="/media/delete/{{ a.filename }}"
                           onsubmit="return confirm('Delete {{ a.original_name }}?')" style="display:contents;">
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                         <button type="submit"
                                 style="background: rgba(222,38,38,0.8); border: none; color: #fff; padding: 6px 12px; border-radius: 4px; cursor: pointer; font-size: 0.7rem; font-weight: 700; text-align: center;">
                             DELETE

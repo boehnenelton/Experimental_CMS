@@ -26,6 +26,7 @@
     </div>
 
     <form id="editor-form" action="/save" method="POST" class="c-bejson-form__form">
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <input type="hidden" name="page_uuid" value="{{ p.page_uuid }}">
 
         <div class="c-bejson-form__field">

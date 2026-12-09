@@ -1,13 +1,14 @@
 """
-Library:        lib_bejson_HTML_html3_dev_tools.py
-Family:         HTML
-Description:    Developer tools and debugging components for HTML3.
-Version:        3.0.0
-Date:           2026-05-29
-Author:         Elton Boehnen
-Contact:        eltonboehnen@gmail.com | boehnenelton2024.pages.dev | github.com/boehnenelton
-Format_Creator: Elton Boehnen
-RELATIONAL_ID:  053723f9-7ffc-4105-974d-b5466fb0a81a
+Library:         lib_bejson_HTML_html3_dev_tools.py
+Family:          HTML
+Module Purpose:  Implements runtime functionality and logic for lib_bejson_HTML_html3_dev_tools.py.
+Architecture:    BEJSON 104 Ecosystem Component maintaining strict schema integrity, field map caching, and standardized runtime contracts.
+Version:         3.0.0
+Release_Version: 300
+Date:            2026-05-29
+Author:          Elton Boehnen · boehnenelton2024@gmail.com · boehnenelton2024.pages.dev · github.com/boehnenelton
+Format_Creator:  Elton Boehnen
+RELATIONAL_ID:   053723f9-7ffc-4105-974d-b5466fb0a81a
 """
 
 import json
@@ -42,7 +43,7 @@ def html_bejson_inspector(doc: Dict[str, Any]) -> str:
     Generates an interactive JSON inspector for a BEJSON document.
     """
     pretty = json.dumps(doc, indent=2)
-    from lib_bejson_HTML_html3_body import html_code_box
+    from .lib_bejson_HTML_html3_body import html_code_box
     return f"""
     <div class="c-card" style="border-style:dashed;">
         <h3 class="c-card__title">BEJSON INSPECTOR</h3>

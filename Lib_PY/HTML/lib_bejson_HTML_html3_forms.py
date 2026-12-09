@@ -1,13 +1,14 @@
 """
-Library:        lib_bejson_HTML_html3_forms.py
-Family:         HTML
-Description:    BECSS-compliant form generation system for HTML3.
-Version:        3.0.0
-Date:           2026-05-29
-Author:         Elton Boehnen
-Contact:        eltonboehnen@gmail.com | boehnenelton2024.pages.dev | github.com/boehnenelton
-Format_Creator: Elton Boehnen
-RELATIONAL_ID:  1d4afea4-ae08-45dd-9765-82111d25bb89
+Library:         lib_bejson_HTML_html3_forms.py
+Family:          HTML
+Module Purpose:  Implements runtime functionality and logic for lib_bejson_HTML_html3_forms.py.
+Architecture:    BEJSON 104 Ecosystem Component maintaining strict schema integrity, field map caching, and standardized runtime contracts.
+Version:         3.0.0
+Release_Version: 300
+Date:            2026-05-29
+Author:          Elton Boehnen · boehnenelton2024@gmail.com · boehnenelton2024.pages.dev · github.com/boehnenelton
+Format_Creator:  Elton Boehnen
+RELATIONAL_ID:   1d4afea4-ae08-45dd-9765-82111d25bb89
 """
 
 import html as html_mod

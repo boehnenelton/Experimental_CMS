@@ -26,6 +26,7 @@
             <div style="display: flex; justify-content: space-between; align-items: center; padding-top: 16px; border-top: 1px solid var(--border-muted);">
                 <code style="font-size: 0.65rem; color: var(--text-muted);">{{ a.entry_file }}</code>
                 <form method="POST" action="/apps/delete/{{ a.app_uuid }}" onsubmit="return confirm('Delete app?')" style="display:contents;">
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                     <button type="submit" style="background:none; border:none; cursor:pointer; color: var(--primary); font-size: 0.7rem; font-weight: 800; text-transform: uppercase;">DELETE</button>
                 </form>
             </div>
@@ -47,6 +48,7 @@
     <div class="c-card" style="width: 100%; max-width: 500px;">
         <h2 class="c-card__title">Import HTML App</h2>
         <form method="POST" enctype="multipart/form-data" style="display: flex; flex-direction: column; gap: 16px; margin-top: 24px;">
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
             <input name="name" placeholder="App Name" style="width: 100%; padding: 12px; background: var(--bg-alt); border: 1px solid var(--border); border-radius: var(--radius); color: var(--text-main);" required>
             <textarea name="description" placeholder="Description" style="width: 100%; padding: 12px; background: var(--bg-alt); border: 1px solid var(--border); border-radius: var(--radius); color: var(--text-main); min-height: 80px;"></textarea>
             

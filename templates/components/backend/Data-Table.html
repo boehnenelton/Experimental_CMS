@@ -34,6 +34,7 @@
                         {% if action.method == 'POST' %}
                         <form method="POST" action="{{ action.url }}" style="display:inline;"
                               {% if action.confirm %}onsubmit="return confirm({{ action.confirm | tojson }})"{% endif %}>
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                             <button type="submit" class="{{ action.class }}"
                                     style="background:none; border:none; cursor:pointer; font-weight: 800; font-size: 0.75rem; text-transform: uppercase; margin-right: 12px; padding: 0;">{{ action.label }}</button>
                         </form>
@@ -64,6 +65,7 @@
                         {% if action.method == 'POST' %}
                         <form method="POST" action="{{ action.url }}" style="display:inline;"
                               {% if action.confirm %}onsubmit="return confirm({{ action.confirm | tojson }})"{% endif %}>
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                             <button type="submit" class="{{ action.class }}"
                                     style="background:none; border:none; cursor:pointer; font-weight: 800; font-size: 0.75rem; text-transform: uppercase; margin-left: 12px; padding: 0;">{{ action.label }}</button>
                         </form>

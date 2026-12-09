@@ -1,4 +1,4 @@
-# RELATIONAL_GUID: 002dbc50-9e6b-41bd-b42b-5412aad8b216
+# RELATIONAL_GUID:  802f2bde-7a1a-421c-b2d2-9db7acda32c6
 # VERSION: v3.2.0
 # CREDITS: Elton Boehnen (github.com/boehnenelton)
 # DATE: 2026-08-18
@@ -8,7 +8,7 @@
 #   into html_body, which is rendered `| safe` - an unescaped entry_file
 #   (admin-supplied via /apps upload) could inject attributes or break
 #   out of the src="" attribute. Now html.escape()'d, and the iframe
-#   gets sandbox="allow-scripts allow-same-origin" since hosted apps are
+#   gets sandbox="allow-scripts allow-forms" since hosted apps are
 #   arbitrary admin-uploaded HTML/JS and should be treated as untrusted
 #   on the public built site. Paired with an EXPCMS.py fix validating
 #   entry_file against the zip's actual contents at import time.
@@ -51,6 +51,11 @@ import shutil
 import re
 import html
 import json
+import hashlib
+import threading
+import logging
+from concurrent.futures import ThreadPoolExecutor
+from xml.sax.saxutils import escape as _xml_escape
 from jinja2 import Template as _JinjaTemplate
 
 # Add Lib_PY family folders to path — migrated off the frozen Lib_EXPCMS
@@ -65,13 +70,16 @@ for _family in ("Core", "HTML", "ExpCMS"):
 from lib_bejson_ExpCMS_html import COMPONENT_CSS as _RAW_COMPONENT_CSS
 
 def _get_project_version() -> str:
-    """Reads Project_Version from .bejson_project.json (project root,
-    same directory this file lives in). See L7 note above global_context."""
-    try:
-        with open(os.path.join(BASE_DIR, ".bejson_project.json"), encoding="utf-8") as _f:
-            return json.load(_f).get("Project_Version", "unknown")
-    except Exception:
-        return "unknown"
+    """Reads Project_Version from bejson_project.json (fallback .bejson_project.json)."""
+    for fname in ("bejson_project.json", ".bejson_project.json"):
+        p = os.path.join(BASE_DIR, fname)
+        if os.path.exists(p):
+            try:
+                with open(p, encoding="utf-8") as _f:
+                    return json.load(_f).get("Project_Version", "unknown")
+            except Exception:
+                pass
+    return "unknown"
 # COMPONENT_CSS ships with doubled braces (it's normally passed through .format());
 # de-escape once here since we embed it verbatim, with no .format() substitution.
 SHARED_COMPONENT_CSS = _RAW_COMPONENT_CSS.replace("{{", "{").replace("}}", "}")
@@ -87,6 +95,9 @@ def Template(source):
 
 from lib_bejson_ExpCMS_cms_mfdb import MFDB_CMS_Manager
 import lib_bejson_Core_mfdb_core as MFDBCore
+from lib_bejson_Core_bejson_path_guard import bejson_safe_join
+
+logger = logging.getLogger(__name__)
 
 class EXPCMS_Builder:
     def __init__(self, data_root: str, skel_dir: str, output_dir: str):
@@ -101,27 +112,53 @@ class EXPCMS_Builder:
             self.global_skel = f.read()
             
         self.site_urls = []
+        self._tpl_cache = {}
+        self._written_files = set()
+        self._build_lock = threading.Lock()
+        self._authors_by_uuid = {}
+        self._contents_by_page_fk = {}
+        self._pages_by_cat = {}
+        self._apps_by_cat = {}
+
+    def _write_if_changed(self, target_path: str, content: str) -> bool:
+        """ISR helper: writes file only when SHA-256 content hash differs."""
+        os.makedirs(os.path.dirname(target_path), exist_ok=True)
+        encoded = content.encode("utf-8")
+        new_hash = hashlib.sha256(encoded).hexdigest()
+        with self._build_lock:
+            self._written_files.add(os.path.abspath(target_path))
+        if os.path.exists(target_path):
+            with open(target_path, "rb") as rf:
+                if hashlib.sha256(rf.read()).hexdigest() == new_hash:
+                    return False
+        with open(target_path, "wb") as wf:
+            wf.write(encoded)
+        return True
 
     def _read_template(self, subpath):
+        with self._build_lock:
+            if subpath in self._tpl_cache:
+                return self._tpl_cache[subpath]
         # 1. Try permanent Components library first
         if subpath.startswith("components/"):
             comp_path = os.path.join(self.components_root, subpath.replace("components/", ""))
             if os.path.exists(comp_path):
-                with open(comp_path, "r") as f:
-                    return f.read()
+                with open(comp_path, "r", encoding="utf-8") as f:
+                    self._tpl_cache[subpath] = f.read()
+                    return self._tpl_cache[subpath]
         
         # 2. Fallback to staging_templates
         path = os.path.join(self.templates_root, subpath)
         if os.path.exists(path):
-            with open(path, "r") as f:
-                return f.read()
+            with open(path, "r", encoding="utf-8") as f:
+                self._tpl_cache[subpath] = f.read()
+                return self._tpl_cache[subpath]
         return f"<!-- Template Not Found: {subpath} -->"
 
     def build_site(self):
-        print(f"🚀 Starting ExpCSS v2.0 Build to: {self.output_dir}")
-        if os.path.exists(self.output_dir):
-            shutil.rmtree(self.output_dir)
-        os.makedirs(self.output_dir)
+        logger.info("Starting EXPCMS incremental build to: %s", self.output_dir)
+        os.makedirs(self.output_dir, exist_ok=True)
+        self._written_files = set()
         
         # 1. Physical Assets (CSS/Apps)
         self._copy_apps()
@@ -135,6 +172,16 @@ class EXPCMS_Builder:
         nav_links = self.cms.get_nav_links()
         categories = MFDBCore.mfdb_core_load_entity(self.cms.content_manifest, "Category")
         social_links = MFDBCore.mfdb_core_load_entity(self.cms.global_manifest, "SocialLink")
+        # Preload all entities once per build (eliminates O(N^2) disk re-reads)
+        self._authors_by_uuid = {a.get("author_uuid"): a for a in self.cms.get_authors() if a.get("author_uuid")}
+        all_contents = MFDBCore.mfdb_core_load_entity(self.cms.content_manifest, "PageContent")
+        self._contents_by_page_fk = {c.get("page_fk"): c for c in all_contents if c.get("page_fk")}
+        self._pages_by_cat = {c["category_slug"]: self.cms.get_pages_in_category(c["category_slug"]) for c in categories}
+        self._apps_by_cat = {c["category_slug"]: self.cms.get_apps_in_category(c["category_slug"]) for c in categories}
+        with open(os.path.join(self.skel_dir, "Category_Feed_Skeleton.html"), "r", encoding="utf-8") as _f:
+            self._feed_skel = _f.read()
+        with open(os.path.join(self.skel_dir, "Article_Skeleton.html"), "r", encoding="utf-8") as _f:
+            self._article_skel = _f.read()
         
         # 3. Component Preparation
         # Header is baked into Global_Skeleton.html directly — no separate component needed
@@ -219,16 +266,37 @@ class EXPCMS_Builder:
             home_content = _hero_content()
         
         html = self._render_page(home_content, context, page_title="Home")
-        with open(os.path.join(self.output_dir, "index.html"), "w") as f:
-            f.write(html)
+        self._write_if_changed(os.path.join(self.output_dir, "index.html"), html)
 
         # 5. Build Categories + Pages
         for cat in categories:
             self._build_category(cat, context)
 
-        # 6. Generate Sitemap
+        # 6. Generate Sitemap & Prune Stale HTML
         self._generate_sitemap()
-        print(f"✅ Build complete. {len(self.site_urls)} pages generated.")
+        pruned = self._prune_stale_html()
+        logger.info("Build complete. %d pages generated, %d stale HTML files pruned.", len(self.site_urls), pruned)
+
+    def _prune_stale_html(self) -> int:
+        """Remove stale .html files from output_dir not emitted in this build (skipping apps/ and assets/)."""
+        pruned = 0
+        out_abs = os.path.abspath(self.output_dir)
+        skip_dirs = {os.path.join(out_abs, "apps"), os.path.join(out_abs, "assets")}
+        for root, dirs, files in os.walk(out_abs):
+            root_abs = os.path.abspath(root)
+            if root_abs == out_abs:
+                dirs[:] = [d for d in dirs if os.path.join(out_abs, d) not in skip_dirs]
+            for fn in files:
+                if not fn.endswith(".html"):
+                    continue
+                fp = os.path.abspath(os.path.join(root_abs, fn))
+                if fp not in self._written_files:
+                    try:
+                        os.remove(fp)
+                        pruned += 1
+                    except OSError as exc:
+                        logger.warning("Failed to prune stale HTML %s: %s", fp, exc)
+        return pruned
 
     def _sync_css(self):
         src_css = os.path.join(self.templates_root, "css")
@@ -254,11 +322,15 @@ class EXPCMS_Builder:
         assets = self.cms.get_assets()
         for a in assets:
             folder = a.get("folder", "")
-            target_dir = os.path.join(assets_dest, folder) if folder else assets_dest
+            target_dir = bejson_safe_join(assets_dest, folder) if folder else assets_dest
             os.makedirs(target_dir, exist_ok=True)
             
-            src = os.path.join(self.cms.assets_dir, a["filename"])
-            dest = os.path.join(target_dir, a["filename"])
+            try:
+                src = bejson_safe_join(self.cms.assets_dir, a["filename"])
+                dest = bejson_safe_join(target_dir, a["filename"])
+            except Exception as exc:
+                logger.warning("Skipping unsafe asset path %r: %s", a.get("filename"), exc)
+                continue
             if os.path.exists(src):
                 shutil.copy2(src, dest)
 
@@ -281,8 +353,11 @@ class EXPCMS_Builder:
         
         for link in nav_links:
             link_url = link.get("url", "#")
+            norm_u = re.sub(r"[\x00-\x20]+", "", str(link_url)).lower()
+            if norm_u.startswith(("javascript:", "vbscript:", "data:")):
+                link_url = "#"
             link_label = link.get("label", "")
-            items += f'<li><a href="{html.escape(link_url, quote=True)}" class="c-sidebar__link" target="_blank">{html.escape(link_label)}</a></li>\n'
+            items += f'<li><a href="{html.escape(link_url, quote=True)}" class="c-sidebar__link" target="_blank" rel="noopener noreferrer">{html.escape(link_label)}</a></li>\n'
         
         return f'<nav class="c-sidebar__links"><ul style="list-style:none;padding:0;margin:0;">{items}</ul></nav>'
 
@@ -305,22 +380,19 @@ class EXPCMS_Builder:
         return Template(self.global_skel).render(page_context)
 
     def _build_category(self, cat, context):
-        cat_dir = os.path.join(self.output_dir, cat["category_slug"])
+        cat_dir = bejson_safe_join(self.output_dir, cat["category_slug"])
         os.makedirs(cat_dir, exist_ok=True)
         self.site_urls.append(f"{cat['category_slug']}/index.html")
-        
-        with open(os.path.join(self.skel_dir, "Category_Feed_Skeleton.html"), "r") as f:
-            feed_skel = f.read()
-            
-        pages = self.cms.get_pages_in_category(cat["category_slug"])
-        apps = self.cms.get_apps_in_category(cat["category_slug"])
+        feed_skel = self._feed_skel
+        pages = self._pages_by_cat.get(cat["category_slug"], [])
+        apps = self._apps_by_cat.get(cat["category_slug"], [])
         
         feed_type = cat.get("category_feed_type") or cat.get("feed_type") or "blog"
         
         item_html = ""
         for p in pages:
-            p_data = self.cms.get_full_page_data(p["page_uuid"])
-            desc = self._get_content_preview(p_data.get("html_body", "") if p_data else "")
+            pc = self._contents_by_page_fk.get(p["page_uuid"], {})
+            desc = self._get_content_preview(pc.get("content_html_body", ""))
             img_url = f"../assets/{p.get('featured_img')}" if p.get('featured_img') else ""
 
             card_context = {
@@ -376,11 +448,13 @@ class EXPCMS_Builder:
         })
         
         html = self._render_page(feed_content, context, rel_prefix="../", page_title=cat["category_name"], category_slug=cat["category_slug"], category_name=cat["category_name"])
-        with open(os.path.join(cat_dir, "index.html"), "w") as f:
-            f.write(html)
-            
-        for p in pages:
-            self._build_page(p, cat, context)
+        self._write_if_changed(os.path.join(cat_dir, "index.html"), html)
+        if len(pages) > 1:
+            with ThreadPoolExecutor(max_workers=min(4, len(pages))) as pool:
+                list(pool.map(lambda pg: self._build_page(pg, cat, context), pages))
+        else:
+            for p in pages:
+                self._build_page(p, cat, context)
 
         for a in apps:
             self._build_app_page(a, cat, context)
@@ -388,12 +462,10 @@ class EXPCMS_Builder:
     def _build_app_page(self, app, cat, context):
         """Generates a standalone subpage for a StandaloneApp, wrapping its
         entry file in an iframe (same convention as lib_bejson_ExpCMS_cms_mfdb.import_app_as_page)."""
-        app_dir = os.path.join(self.output_dir, cat["category_slug"], app["slug"])
+        app_dir = bejson_safe_join(self.output_dir, cat["category_slug"], app["slug"])
         os.makedirs(app_dir, exist_ok=True)
         self.site_urls.append(f"{cat['category_slug']}/{app['slug']}/index.html")
-
-        with open(os.path.join(self.skel_dir, "Article_Skeleton.html"), "r") as f:
-            page_skel = f.read()
+        page_skel = self._article_skel
 
         app_page_data = {
             "title": app["name"],
@@ -416,7 +488,7 @@ class EXPCMS_Builder:
             # are arbitrary admin-uploaded HTML/JS treated as untrusted on
             # the public built site.
             "html_body": f'<iframe src="../../apps/{app["app_uuid"]}/{html.escape(app["entry_file"], quote=True)}" '
-                         f'sandbox="allow-scripts allow-same-origin" '
+                         f'sandbox="allow-scripts allow-forms" '
                          f'style="width:100%; height:80vh; border:none;"></iframe>',
             "created_at": app.get("created_at", "")
         }
@@ -427,28 +499,30 @@ class EXPCMS_Builder:
         })
 
         html = self._render_page(page_content, context, rel_prefix="../../", page_title=app["name"], category_slug=cat["category_slug"], category_name=cat["category_name"])
-        with open(os.path.join(app_dir, "index.html"), "w") as f:
-            f.write(html)
+        self._write_if_changed(os.path.join(app_dir, "index.html"), html)
 
     def _build_page(self, page, cat, context):
         page_uuid = page["page_uuid"]
-        page_data = self.cms.get_full_page_data(page_uuid)
-        page_dir = os.path.join(self.output_dir, cat["category_slug"], page["slug"])
+        pc = self._contents_by_page_fk.get(page_uuid, {})
+        page_data = {
+            **page,
+            **pc,
+            "title": page.get("page_title", page.get("title", "")),
+            "slug": page.get("page_slug", page.get("slug", "")),
+            "created_at": page.get("page_created_at", page.get("created_at", "")),
+            "featured_img": page.get("page_featured_asset_fk", page.get("featured_img", "")),
+            "html_body": pc.get("content_html_body", ""),
+            "markdown_body": pc.get("content_markdown_body", ""),
+            "source_files": pc.get("content_source_files", []),
+            "video_url": pc.get("content_video_url", ""),
+            "pdf_url": pc.get("content_pdf_url", ""),
+        }
+        page_dir = bejson_safe_join(self.output_dir, cat["category_slug"], page["slug"])
         os.makedirs(page_dir, exist_ok=True)
         self.site_urls.append(f"{cat['category_slug']}/{page['slug']}/index.html")
-        
-        with open(os.path.join(self.skel_dir, "Article_Skeleton.html"), "r") as f:
-            page_skel = f.read()
-
-        # BUGFIX (2026-08-12, audit L8): page_data only carries author_fk
-        # (a bare UUID string). Article_Skeleton.html expects an "author"
-        # object with .name/.bio/.image_url, which nothing ever resolved -
-        # the author bio block was dead on every built page regardless of
-        # whether a page had an author_fk set.
-        author = None
+        page_skel = self._article_skel
         author_fk = page_data.get("author_fk")
-        if author_fk:
-            author = next((a for a in self.cms.get_authors() if a.get("author_uuid") == author_fk), None)
+        author = self._authors_by_uuid.get(author_fk) if author_fk else None
 
         page_content = Template(page_skel).render({
             **page_data,
@@ -466,13 +540,14 @@ class EXPCMS_Builder:
         # _build_category uses.
         related_block = ""
         siblings = [
-            p for p in self.cms.get_pages_in_category(cat["category_slug"])
+            p for p in self._pages_by_cat.get(cat["category_slug"], [])
             if p["page_uuid"] != page_uuid
         ]
         siblings.sort(key=lambda p: p.get("created_at") or "", reverse=True)
         for sib in siblings[:3]:
             img_url = f"../../assets/{sib.get('featured_img')}" if sib.get('featured_img') else ""
-            sib_data = self.cms.get_full_page_data(sib["page_uuid"])
+            sib_pc = self._contents_by_page_fk.get(sib["page_uuid"], {})
+            sib_data = {"html_body": sib_pc.get("content_html_body", "")}
             related_block += Template(self._read_template("components/body/Template-Feed-Item-Blog.html")).render({
                 "featured_img": sib.get("featured_img"),
                 "img_url": img_url,
@@ -491,8 +566,7 @@ class EXPCMS_Builder:
             })
 
         html = self._render_page(page_content, context, rel_prefix="../../", related_block=related_block, page_title=page["title"], category_slug=cat["category_slug"], category_name=cat["category_name"])
-        with open(os.path.join(page_dir, "index.html"), "w") as f:
-            f.write(html)
+        self._write_if_changed(os.path.join(page_dir, "index.html"), html)
 
     def _get_content_preview(self, html, length=150):
         try:
@@ -503,13 +577,14 @@ class EXPCMS_Builder:
         return (clean[:length] + '...') if len(clean) > length else clean
 
     def _generate_sitemap(self):
-        xml = '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
-        xml += f'  <url><loc>{self.base_url}/index.html</loc><priority>1.0</priority></url>\n'
-        for url in self.site_urls:
-            xml += f'  <url><loc>{self.base_url}/{url}</loc><priority>0.8</priority></url>\n'
-        xml += '</urlset>'
-        with open(os.path.join(self.output_dir, "sitemap.xml"), "w") as f:
-            f.write(xml)
+        sitemap_path = os.path.join(self.output_dir, "sitemap.xml")
+        with open(sitemap_path, "w", encoding="utf-8") as f:
+            f.write('<?xml version="1.0" encoding="UTF-8"?>\n')
+            f.write('<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n')
+            f.write(f'  <url><loc>{_xml_escape(self.base_url)}/index.html</loc><priority>1.0</priority></url>\n')
+            for url in self.site_urls:
+                f.write(f'  <url><loc>{_xml_escape(self.base_url)}/{_xml_escape(url)}</loc><priority>0.8</priority></url>\n')
+            f.write('</urlset>\n')
 
 if __name__ == "__main__":
     builder = EXPCMS_Builder(

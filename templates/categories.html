@@ -4,6 +4,7 @@
 <div class="content-card">
     <h1 class="emphasis">Content Categories</h1>
     <form action="/categories" method="POST" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px; margin-bottom: 32px;">
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <input type="text" name="name" id="form-name" placeholder="Category Name" class="c-input" required>
         <input type="text" name="slug" id="form-slug" placeholder="slug-name" class="c-input" required>
         <input type="text" name="description" id="form-description" placeholder="Description" class="c-input">

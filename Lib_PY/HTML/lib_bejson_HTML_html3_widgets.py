@@ -1,13 +1,14 @@
 """
-Library:        lib_bejson_HTML_html3_widgets.py
-Family:         HTML
-Description:    Modular BECSS-compliant widgets for HTML3.
-Version:        3.0.1
-Date:           2026-05-29
-Author:         Elton Boehnen
-Contact:        eltonboehnen@gmail.com | boehnenelton2024.pages.dev | github.com/boehnenelton
-Format_Creator: Elton Boehnen
-RELATIONAL_ID:  26c4dfe1-db95-4bbd-b7c2-a46fa8138032
+Library:         lib_bejson_HTML_html3_widgets.py
+Family:          HTML
+Module Purpose:  Implements runtime functionality and logic for lib_bejson_HTML_html3_widgets.py.
+Architecture:    BEJSON 104 Ecosystem Component maintaining strict schema integrity, field map caching, and standardized runtime contracts.
+Version:         3.0.1
+Release_Version: 300
+Date:            2026-05-29
+Author:          Elton Boehnen · boehnenelton2024@gmail.com · boehnenelton2024.pages.dev · github.com/boehnenelton
+Format_Creator:  Elton Boehnen
+RELATIONAL_ID:   26c4dfe1-db95-4bbd-b7c2-a46fa8138032
 """
 
 import html as html_mod
@@ -153,7 +154,6 @@ def html_lightbox():
     function openLightbox(src, caption) {
         document.getElementById('bejson-lightbox').style.display = 'block';
         document.getElementById('lightbox-img').src = src;
-        // XSS Remediation: Use textContent instead of innerHTML
         document.getElementById('lightbox-caption').textContent = caption;
     }
     </script>
@@ -164,7 +164,6 @@ def html_carousel(items, container_id=None, escape_items=True):
     cid = container_id or f"carousel_{uuid.uuid4().hex[:12]}"
     slides = ""
     for item in items:
-        # XSS Remediation: Escape item content by default
         display_item = html_mod.escape(str(item)) if escape_items else item
         slides += f'<div class="c-carousel__slide">{display_item}</div>'
         
@@ -228,12 +227,10 @@ def html_load_widget(widget_name, components_dir=None, container_id=None):
     
     path = Path(components_dir) / f"{widget_name}.html"
     if not path.exists():
-        # XSS Remediation: Escape widget_name and components_dir
         return f"<div>Error: Widget component '{html_mod.escape(widget_name)}' not found in {html_mod.escape(str(components_dir))}</div>"
         
     try:
         content = path.read_text(encoding='utf-8')
         return html_standalone_widget(content, title=widget_name, container_id=container_id)
     except Exception as e:
-        # XSS Remediation: Escape error message
         return f"<div>Error loading widget '{html_mod.escape(widget_name)}': {html_mod.escape(str(e))}</div>"

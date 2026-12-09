@@ -1,14 +1,18 @@
 """
 Library:         lib_bejson_Core_bejson_104db_parser.py
 Family:          Core
-Module Purpose:  BEJSON 104db Project Schema & Chunk Parser Engine. Parses structured 104db BEJSON payloads (containing ProjectMeta and FileContent records) and unpacks/restores them directly into disk files. Supports clean JSON extraction, positional field verification, and atomic file extraction with directory auto-creation.
-Architecture:    BEJSON 104db provides single-file multi-entity relational storage with positional null-padding, Record_Type_Parent discriminator headers, and plain-text LLM readability.
-Version:         1.0.0
+Module Purpose:  Parses and unpacks a BEJSON 104db project document (ProjectMeta + FileContent records in one file) back into a directory.
+Architecture:    BEJSON 104db: ONE file holding 2+ entity types, with a Record_Type_Parent discriminator in column 0, per-field Record_Type_Parent ownership, and null-padding for non-applicable fields. A single-file format; it is not MFDB.
+Format_Scope:    104db only (single file; NOT MFDB)
+Glossary:        BEJSON 104, 104a and 104db are the three file formats (Format_Version). 104db = ONE file holding 2+ entity types
+                 (Record_Type_Parent discriminator, null-padding). MFDB is NOT a format and NOT 104db: it is a layer made of one 104a manifest
+                 (104a.mfdb.bejson) plus dense 104 entity files linked by Parent_Hierarchy. MFDB-132 = an MFDB packed into one Chunked-104a document.
+Version:         1.0.3
 Release_Version: 300
-Date:            2026-09-09
+Date:            2026-10-06
 Author:          Elton Boehnen · boehnenelton2024@gmail.com · boehnenelton2024.pages.dev · github.com/boehnenelton
 Format_Creator:  Elton Boehnen
-RELATIONAL_ID:   9c4b12a8-3f41-4e8b-a71d-52e89f10a8b9
+RELATIONAL_ID:   62b60de4-244e-476a-aee1-2ee483fbbc8a
 """
 
 import json
@@ -21,6 +25,7 @@ from typing import Any, Dict, List, Optional, Tuple, Union
 try:
     from lib_bejson_Core_bejson_path_guard import bejson_safe_join
 except ImportError:
+    # Joins a base directory and a relative path and refuses results that leave the base (path-traversal guard for unpacking).
     def bejson_safe_join(base: str, rel: str) -> str:
         base_path = Path(base).resolve()
         target = (base_path / rel).resolve()
@@ -54,6 +59,7 @@ EXPECTED_104DB_FIELDS = [
 ]
 
 
+# Pulls the JSON text out of a larger text block (strips markdown fences / chatty preambles), e.g. an LLM reply that contains a 104db document.
 def extract_raw_json(text: str) -> str:
     """Extracts raw JSON string from a text block, stripping markdown backticks or preambles."""
     text = text.strip()
@@ -74,6 +80,7 @@ def extract_raw_json(text: str) -> str:
     return text
 
 
+# Parses raw text/JSON into a BEJSON 104db document (a persisted _bejson_field_map key is discarded as untrusted) and checks it is valid 104db (Format_Version '104db', Record_Type_Parent discriminator, 2+ Records_Type). ONE file with several entities -- not an MFDB.
 def parse_bejson_104db_doc(payload: str) -> Dict[str, Any]:
     """Parses raw text or JSON into a validated BEJSON 104db document structure."""
     json_str = extract_raw_json(payload)
@@ -81,6 +88,7 @@ def parse_bejson_104db_doc(payload: str) -> Dict[str, Any]:
 
     if not isinstance(doc, dict):
         raise ValueError("Decoded payload is not a valid JSON Object")
+    doc.pop("_bejson_field_map", None)  # in-memory cache only; a parsed copy is untrusted
 
     if doc.get("Format") != "BEJSON":
         raise ValueError(f"Invalid Format: expected 'BEJSON', got '{doc.get('Format')}'")
@@ -99,6 +107,7 @@ def parse_bejson_104db_doc(payload: str) -> Dict[str, Any]:
     return doc
 
 
+# Restores the files stored in a project-style 104db document (ProjectMeta rows + FileContent rows in the same file) to output_dir. Returns (project metadata, files written).
 def unpack_bejson_104db_to_dir(doc: Dict[str, Any], output_dir: str) -> Tuple[Dict[str, Any], int]:
     """
     Unpacks a parsed BEJSON 104db document and restores all FileContent rows to output_dir.

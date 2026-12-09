@@ -1,13 +1,14 @@
 """
-Library:        lib_bejson_HTML_html3_text.py
-Family:         HTML
-Description:    Standardized rich text and markdown rendering for HTML3 components.
-Version:        3.0.0
-Date:           2026-06-10
-Author:         Elton Boehnen
-Contact:        eltonboehnen@gmail.com | boehnenelton2024.pages.dev | github.com/boehnenelton
-Format_Creator: Elton Boehnen
-RELATIONAL_ID:  17ba01d2-4724-4063-b46c-5e882ed74d9b
+Library:         lib_bejson_HTML_html3_text.py
+Family:          HTML
+Module Purpose:  Implements runtime functionality and logic for lib_bejson_HTML_html3_text.py.
+Architecture:    BEJSON 104 Ecosystem Component maintaining strict schema integrity, field map caching, and standardized runtime contracts.
+Version:         3.0.0
+Release_Version: 300
+Date:            2026-06-10
+Author:          Elton Boehnen · boehnenelton2024@gmail.com · boehnenelton2024.pages.dev · github.com/boehnenelton
+Format_Creator:  Elton Boehnen
+RELATIONAL_ID:   3c301f46-f971-40fe-a8a3-8eabd9704d1a
 """
 
 import html as html_mod
@@ -50,7 +51,7 @@ def html_render_text(text: str) -> str:
     
     # 2. Convert double newlines to paragraphs
     paragraphs = safe_text.split("\n\n")
-    html_paragraphs = [f"<p>{p.replace('\n', '<br>')}</p>" for p in paragraphs if p.strip()]
+    html_paragraphs = [f"<p>{p.replace(chr(10), '<br>')}</p>" for p in paragraphs if p.strip()]
     
     return "\n".join(html_paragraphs)
 

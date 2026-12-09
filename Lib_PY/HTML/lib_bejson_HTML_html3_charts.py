@@ -1,13 +1,14 @@
 """
-Library:        lib_bejson_HTML_html3_charts.py
-Family:         HTML
-Description:    BECSS-compliant interactive chart visualization engine with multi-dataset support.
-Version:        3.0.0
-Date:           2026-05-29
-Author:         Elton Boehnen
-Contact:        eltonboehnen@gmail.com | boehnenelton2024.pages.dev | github.com/boehnenelton
-Format_Creator: Elton Boehnen
-RELATIONAL_ID:  4fc19ec5-4449-4e2a-aa23-9d43e9c5a543
+Library:         lib_bejson_HTML_html3_charts.py
+Family:          HTML
+Module Purpose:  Implements runtime functionality and logic for lib_bejson_HTML_html3_charts.py.
+Architecture:    BEJSON 104 Ecosystem Component maintaining strict schema integrity, field map caching, and standardized runtime contracts.
+Version:         3.0.0
+Release_Version: 300
+Date:            2026-05-29
+Author:          Elton Boehnen · boehnenelton2024@gmail.com · boehnenelton2024.pages.dev · github.com/boehnenelton
+Format_Creator:  Elton Boehnen
+RELATIONAL_ID:   4fc19ec5-4449-4e2a-aa23-9d43e9c5a543
 """
 
 import json
@@ -25,7 +26,6 @@ def html_chart(chart_type="bar", title="", labels=None, data=None, color=None, h
     if labels is None: labels = []
     
     chart_id = f"chart_{uuid.uuid4().hex[:8]}"
-    # XSS Remediation: Secure Data Bridging (prevent </script> breakout)
     labels_js = json.dumps(labels).replace("</", "<\\/")
     
     # Standardize datasets
@@ -42,7 +42,6 @@ def html_chart(chart_type="bar", title="", labels=None, data=None, color=None, h
             ds["tension"] = 0.3
             ds["fill"] = (chart_type == 'line')
             
-    # XSS Remediation: Secure Data Bridging (prevent </script> breakout)
     datasets_js = json.dumps(datasets).replace("</", "<\\/")
     
     style = f"height:{height};"
@@ -121,7 +120,6 @@ def html_sparkline(data=None, color=None, height="50px"):
     if data is None: data = []
     
     chart_id = f"spark_{uuid.uuid4().hex[:8]}"
-    # XSS Remediation: Secure Data Bridging (prevent </script> breakout)
     labels_js = json.dumps([""] * len(data)).replace("</", "<\\/")
     data_js = json.dumps(data).replace("</", "<\\/")
     accent = color or "oklch(65% 0.2 25)"

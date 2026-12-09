@@ -1,13 +1,14 @@
 """
-Library:        lib_bejson_HTML_html3_app_layout.py
-Family:         HTML
-Description:    Standard app shell layout with hamburger sidebar for HTML3 apps.
-Version:        3.0.1
-Date:           2026-05-29
-Author:         Elton Boehnen
-Contact:        eltonboehnen@gmail.com | boehnenelton2024.pages.dev | github.com/boehnenelton
-Format_Creator: Elton Boehnen
-RELATIONAL_ID:  8a09256e-6e79-459c-adf5-64e02e8ff638
+Library:         lib_bejson_HTML_html3_app_layout.py
+Family:          HTML
+Module Purpose:  Implements runtime functionality and logic for lib_bejson_HTML_html3_app_layout.py.
+Architecture:    MFDB provides multi-file database federation coordinating a 104a central manifest (104a.mfdb.bejson) with dense 104 entity tables, supporting atomic transaction locks and cross-disk relational foreign keys.
+Version:         3.0.1
+Release_Version: 300
+Date:            2026-05-29
+Author:          Elton Boehnen · boehnenelton2024@gmail.com · boehnenelton2024.pages.dev · github.com/boehnenelton
+Format_Creator:  Elton Boehnen
+RELATIONAL_ID:   8a09256e-6e79-459c-adf5-64e02e8ff638
 """
 
 VERSION = "3.0.1"

@@ -1,57 +1,14 @@
 """
-Library:        lib_bejson_HTML_bejson_diagram_validator.py
-Family:         HTML
-Description:    Drop-in replacement for lib_bejson_validator_diagram.py's
-                 validation half. Same public function names
-                 (bejson_validator_diagram_validate_string,
-                 bejson_validator_diagram_validate_file) so existing callers
-                 don't need to change their call sites — but the input
-                 schema itself has changed (see below), and the logic
-                 behind these names is now a real structural check instead
-                 of the old no-op.
-
-                 THE BUG THIS REPLACES: the old
-                 bejson_validator_diagram_validate_string() called a
-                 generic BEJSON syntax checker and then returned True
-                 UNCONDITIONALLY, ignoring whatever that checker found. It
-                 never validated anything diagram-specific — not anchors,
-                 not relational integrity, nothing — despite defining
-                 E_DIAGRAM_RELATIONAL_ERROR and E_DIAGRAM_INVALID_ANCHOR
-                 error codes that were never referenced anywhere in the
-                 file. A diagram with hallucinated connector references, a
-                 broken hierarchy, or literally any structural problem
-                 would have been reported "valid." See
-                 references/BUGFIX_REPORT.md for the full list of issues
-                 found and fixed across this update.
-
-                 SCHEMA CHANGE: the old functions expected a BEJSON string
-                 in the retired anchor-system / flat x-y-w-h schema
-                 (Records_Type: ["Shape","Connector"], fields like s_x/s_y
-                 or x_Shape/y_Shape). The new schema is center-point
-                 (cx/cy) + sizeClass + kind, with an optional Territory
-                 entity — see references/SCHEMA.md in the Diagrammer skill,
-                 or the docstrings on lib_bejson_HTML_bejson_diagram_core.
-                 The input to these functions is now a JSON string of the
-                 ASSEMBLED diagram shape: {"name", "shapes": [...],
-                 "connectors": [...], "territories": [...]}. If you're
-                 validating a live MFDB folder instead of an assembled
-                 JSON string, call bejson_diagram_core.load_mfdb_diagram()
-                 directly and pass the result to
-                 bejson_diagram_core.validate_diagram() — there's no
-                 string-based entry point for that mode since a folder
-                 isn't a single string.
-
-Version:        1.0.1
-Library_Version: 220
-Date:           2026-07-18
-Author:          Elton Boehnen
-Contact:         eltonboehnen@gmail.com | boehnenelton2024.pages.dev | github.com/boehnenelton
+Library:         lib_bejson_HTML_bejson_diagram_validator.py
+Family:          HTML
+Module Purpose:  Implements runtime functionality and logic for lib_bejson_HTML_bejson_diagram_validator.py.
+Architecture:    MFDB provides multi-file database federation coordinating a 104a central manifest (104a.mfdb.bejson) with dense 104 entity tables, supporting atomic transaction locks and cross-disk relational foreign keys.
+Version:         1.0.1
+Release_Version: 300
+Date:            2026-07-18
+Author:          Elton Boehnen · boehnenelton2024@gmail.com · boehnenelton2024.pages.dev · github.com/boehnenelton
 Format_Creator:  Elton Boehnen
 RELATIONAL_ID:   3e8b1c6f-9a4d-4e2c-b5f7-1d3a6c9e2b80
-
-Changelog:
-  1.0.1 - Removed dead E_DIAGRAM_RELATIONAL_ERROR / E_DIAGRAM_INVALID_ANCHOR
-          constants (verified unreferenced anywhere in the codebase).
 """
 
 import json

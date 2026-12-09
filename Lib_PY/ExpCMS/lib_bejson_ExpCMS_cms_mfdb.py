@@ -7,7 +7,7 @@ Date:           2026-08-18
 Author:         Elton Boehnen
 Contact:        eltonboehnen@gmail.com | boehnenelton2024.pages.dev | github.com/boehnenelton
 Format_Creator: Elton Boehnen
-RELATIONAL_ID:  2751e1b1-78c3-4574-b7f6-14c67e8ba085
+RELATIONAL_ID:  1c15ff59-7a61-4abd-946f-82ce074a1b55
 CHANGE (2026-08-18): pkg28 audit-fix pass, Phase 0 (NEW-C1, regression
 from pkg26's M6 fix). The Page entity's field is "slug" (see
 Data/workspace/db_content/data/page.bejson and initialize_system()),
@@ -93,6 +93,8 @@ afterward, not just a syntax check.
 """
 
 import os
+import logging
+import threading
 import sys
 import uuid
 import hashlib
@@ -151,8 +153,12 @@ SCHEMA_SITECONFIG = [
     {"name": "description", "type": "string"}
 ]
 
+logger = logging.getLogger(__name__)
+
 class MFDB_CMS_Manager:
     def __init__(self, data_root: str):
+        self._lock = threading.RLock()
+        self._entity_cache = {}
         self.data_root = data_root
         self.workspace_root = os.path.join(data_root, "workspace")
         self.global_db_root = os.path.join(self.workspace_root, "db_global")
@@ -186,6 +192,20 @@ class MFDB_CMS_Manager:
         self.author_writer = AuthorOwningWriter(self.global_manifest)
         self.media_writer = MediaOwningWriter(self.global_manifest, self.assets_dir)
 
+    def _invalidate_cache(self):
+        with self._lock:
+            self._entity_cache.clear()
+
+    def _load_entity_cached(self, manifest_path: str, entity_name: str):
+        key = (manifest_path, entity_name)
+        with self._lock:
+            if key in self._entity_cache:
+                return [dict(r) for r in self._entity_cache[key]]
+        rows = MFDBCore.mfdb_core_load_entity(manifest_path, entity_name)
+        with self._lock:
+            self._entity_cache[key] = [dict(r) for r in rows]
+        return rows
+
     def log_change(self, entity: str, action: str, identifier: Any, metadata: dict = None):
         """Records a specific modification for granular state tracking."""
         self.change_log.append({
@@ -203,6 +223,7 @@ class MFDB_CMS_Manager:
         self.change_log = []
 
     def mount_system(self, force: bool = False):
+        self._invalidate_cache()
         """Ensures both workspace roots have an active .mfdb_lock so
         repack_system() can commit. Live workspace files under db_root are
         this app's actual source of truth - every CRUD method (add_author,
@@ -352,6 +373,7 @@ class MFDB_CMS_Manager:
         return row
 
     def factory_reset(self):
+        self._invalidate_cache()
         dirs_to_wipe = [self.workspace_root, self.assets_dir, self.apps_dir, self.www_root]
         for d in dirs_to_wipe:
             if os.path.exists(d): shutil.rmtree(d)
@@ -359,7 +381,7 @@ class MFDB_CMS_Manager:
         for arc in [self.global_archive, self.content_archive]:
             if os.path.exists(arc): os.remove(arc)
         self.clear_changes()
-        print("Factory reset complete. System wiped.")
+        logger.info("Factory reset complete. System wiped.")
 
     def initialize_system(self):
         # 1. GLOBAL DATABASE
@@ -406,7 +428,7 @@ class MFDB_CMS_Manager:
         self.log_change("SiteConfig", "ADD", key)
 
     def get_global_configs(self) -> Dict[str, str]:
-        recs = MFDBCore.mfdb_core_load_entity(self.global_manifest, "SiteConfig")
+        recs = self._load_entity_cached(self.global_manifest, "SiteConfig")
         return {r["config_key"]: r["config_value"] for r in recs}
 
     def add_nav_link(self, label: str, url: str, order: int = 0):
@@ -414,7 +436,7 @@ class MFDB_CMS_Manager:
         self.log_change("NavLink", "ADD", label)
 
     def delete_nav_link(self, label: str):
-        recs = MFDBCore.mfdb_core_load_entity(self.global_manifest, "NavLink")
+        recs = self._load_entity_cached(self.global_manifest, "NavLink")
         for i, r in enumerate(recs):
             if r["label"] == label:
                 MFDBCore.mfdb_core_remove_entity_record(self.global_manifest, "NavLink", i)
@@ -510,12 +532,19 @@ class MFDB_CMS_Manager:
                 break
 
     def delete_app(self, app_uuid: str):
-        recs = MFDBCore.mfdb_core_load_entity(self.content_manifest, "StandaloneApp")
-        for i, r in enumerate(recs):
-            if r["app_uuid"] == app_uuid:
-                MFDBCore.mfdb_core_remove_entity_record(self.content_manifest, "StandaloneApp", i)
-                self.log_change("StandaloneApp", "DELETE", app_uuid)
-                break
+        with self._lock:
+            recs = MFDBCore.mfdb_core_load_entity(self.content_manifest, "StandaloneApp")
+            for i, r in enumerate(recs):
+                if r["app_uuid"] == app_uuid:
+                    MFDBCore.mfdb_core_remove_entity_record(self.content_manifest, "StandaloneApp", i)
+                    try:
+                        app_dir = bejson_safe_join(self.apps_dir, app_uuid)
+                        if os.path.isdir(app_dir):
+                            shutil.rmtree(app_dir, ignore_errors=True)
+                    except ValueError:
+                        logger.warning("Rejected unsafe app_uuid path during delete_app: %s", app_uuid)
+                    self.log_change("StandaloneApp", "DELETE", app_uuid)
+                    break
 
     # -----------------------------------------------------------------------
     # Read helpers — not yet in upstream lib; required by Flask routes
@@ -525,7 +554,7 @@ class MFDB_CMS_Manager:
         return MFDBCore.mfdb_core_load_entity(self.global_manifest, "AdUnit")
 
     def get_nav_links(self) -> List[Dict]:
-        return MFDBCore.mfdb_core_load_entity(self.global_manifest, "NavLink")
+        return self._load_entity_cached(self.global_manifest, "NavLink")
 
     def add_video_asset(self, url: str, title: str = "") -> Optional[str]:
         """Registers a YouTube video by URL. Returns the new video_uuid, or
@@ -591,8 +620,8 @@ class MFDB_CMS_Manager:
         return self.page_writer.get_full_page_data(page_uuid)
 
     def create_app(self, name: str, description: str, category: str,
-                   featured_img: str, entry_file: str):
-        app_uuid   = str(uuid.uuid4())
+                   featured_img: str, entry_file: str, app_uuid: str = None):
+        app_uuid   = app_uuid or str(uuid.uuid4())
         slug       = bejson_utility_slugify(name)
         created_at = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
         MFDBCore.mfdb_core_add_entity_record(
@@ -658,10 +687,17 @@ class MFDB_CMS_Manager:
             for attr in list(tag.attrs):
                 if attr.lower().startswith("on"):
                     del tag.attrs[attr]
-            for url_attr in ("href", "src", "action", "formaction"):
+            for url_attr in ("href", "src", "action", "formaction", "xlink:href", "poster", "srcdoc"):
                 val = tag.attrs.get(url_attr)
-                if isinstance(val, str) and val.strip().lower().startswith(("javascript:", "data:text/html")):
-                    del tag.attrs[url_attr]
+                if isinstance(val, str):
+                    norm_val = re.sub(r"[\x00-\x20]+", "", val).lower()
+                    if norm_val.startswith(("javascript:", "vbscript:", "data:")):
+                        del tag.attrs[url_attr]
+            style_val = tag.attrs.get("style")
+            if isinstance(style_val, str):
+                norm_style = re.sub(r"[\x00-\x20]+", "", style_val).lower()
+                if any(bad in norm_style for bad in ("javascript:", "vbscript:", "expression(", "url(", "@import", "behavior:")):
+                    del tag.attrs["style"]
             # Word-specific cruft
             cls = tag.attrs.get("class")
             if cls and any(str(c).lower().startswith("mso") for c in (cls if isinstance(cls, list) else [cls])):
@@ -707,7 +743,7 @@ class MFDB_CMS_Manager:
         try:
             from PIL import Image
         except ImportError:
-            print("Error: Pillow library required for image optimization.")
+            logger.info("Error: Pillow library required for image optimization.")
             return False
             
         recs = self.get_assets()
@@ -722,8 +758,8 @@ class MFDB_CMS_Manager:
                 
                 if os.path.exists(old_path):
                     try:
-                        img = Image.open(old_path)
-                        img.save(new_path, "webp")
+                        with Image.open(old_path) as img:
+                            img.save(new_path, "webp")
                         
                         # Update registry
                         file_size = os.path.getsize(new_path)
@@ -743,13 +779,13 @@ class MFDB_CMS_Manager:
                         # Delete old
                         self.delete_asset(filename)
                         updated_paths[filename] = new_filename
-                        print(f"Optimized: {filename} -> {new_filename}")
+                        logger.info(f"Optimized: {filename} -> {new_filename}")
                     except Exception as e:
-                        print(f"Failed to optimize {filename}: {e}")
+                        logger.info(f"Failed to optimize {filename}: {e}")
         
         # Update PageContent references
         if updated_paths:
-            page_contents = MFDBCore.mfdb_core_load_entity(self.content_manifest, "PageContent")
+            page_contents = self._load_entity_cached(self.content_manifest, "PageContent")
             for i, pc in enumerate(page_contents):
                 body = pc.get("html_body", "")
                 md_body = pc.get("markdown_body", "")
@@ -766,7 +802,7 @@ class MFDB_CMS_Manager:
                     MFDBCore.mfdb_core_update_entity_record(self.content_manifest, "PageContent", i, "html_body", body)
                     if md_body:
                         MFDBCore.mfdb_core_update_entity_record(self.content_manifest, "PageContent", i, "markdown_body", md_body)
-            print(f"Updated references for {len(updated_paths)} assets across pages.")
+            logger.info(f"Updated references for {len(updated_paths)} assets across pages.")
         return True
 
     def create_site_backup(self, backup_dir: str) -> Optional[str]:
@@ -820,7 +856,7 @@ class MFDB_CMS_Manager:
                     target = bejson_safe_join(self.data_root, db_zip)  # raises on traversal
                     os.makedirs(os.path.dirname(target), exist_ok=True)
                     with zf.open(db_zip) as src, open(target, 'wb') as dst:
-                        dst.write(src.read())
+                        shutil.copyfileobj(src, dst, 65536)
                 
             # Restore Assets
             if os.path.exists(self.assets_dir): shutil.rmtree(self.assets_dir)
@@ -831,7 +867,7 @@ class MFDB_CMS_Manager:
                     os.makedirs(os.path.dirname(target), exist_ok=True)
                     if not item.endswith('/'):
                         with zf.open(item) as src, open(target, 'wb') as dst:
-                            dst.write(src.read())
+                            shutil.copyfileobj(src, dst, 65536)
                     
             # Restore Apps
             if os.path.exists(self.apps_dir): shutil.rmtree(self.apps_dir)
@@ -842,7 +878,7 @@ class MFDB_CMS_Manager:
                     os.makedirs(os.path.dirname(target), exist_ok=True)
                     if not item.endswith('/'):
                         with zf.open(item) as src, open(target, 'wb') as dst:
-                            dst.write(src.read())
+                            shutil.copyfileobj(src, dst, 65536)
                     
         # 3. Re-mount
         self.mount_system(force=True)

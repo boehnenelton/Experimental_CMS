@@ -2,12 +2,12 @@
 Library:        core_demo.py
 Family:         Core
 Description:    
-Version:        2.0.3
-Date:           Unknown
+Version:        2.0.4
+Date:           2026-11-12
 Author:         Elton Boehnen
 Contact:        eltonboehnen@gmail.com | boehnenelton2024.pages.dev | github.com/boehnenelton
 Format_Creator: Elton Boehnen
-RELATIONAL_ID:  e4e9191b-0ebb-4ba9-afa7-e859b29933d4
+RELATIONAL_ID:  5a0f9c0e-0c7e-413b-826d-480b54c60961
 """
 
 #!/usr/bin/env python3
@@ -31,7 +31,7 @@ def run(term, console):
     
     with term.fullscreen(), term.cbreak(), term.hidden_cursor():
         while True:
-            os.system('cls' if os.name == 'nt' else 'clear')
+            print("\033[2J\033[H", end="", flush=True)  # ANSI clear; no shell spawn (audit hardening 2026-11-12)
             
             # Persistent Header
             print(term.move_y(0) + term.black_on_red(term.center(f" CORE LOGIC ENGINE | STATE: {state} ")))

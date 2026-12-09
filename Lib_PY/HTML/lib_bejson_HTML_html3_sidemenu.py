@@ -1,13 +1,14 @@
 """
-Library:        lib_bejson_HTML_html3_sidemenu.py
-Family:         HTML
-Description:    Navigation and sidebar component manager for web apps. Refactored to BECSS standards.
-Version:        3.0.0
-Date:           2026-05-29
-Author:         Elton Boehnen
-Contact:        eltonboehnen@gmail.com | boehnenelton2024.pages.dev | github.com/boehnenelton
-Format_Creator: Elton Boehnen
-RELATIONAL_ID:  a2929b87-f07f-48b6-bf16-a89a211a369a
+Library:         lib_bejson_HTML_html3_sidemenu.py
+Family:          HTML
+Module Purpose:  Implements runtime functionality and logic for lib_bejson_HTML_html3_sidemenu.py.
+Architecture:    BEJSON 104 Ecosystem Component maintaining strict schema integrity, field map caching, and standardized runtime contracts.
+Version:         3.0.0
+Release_Version: 300
+Date:            2026-05-29
+Author:          Elton Boehnen · boehnenelton2024@gmail.com · boehnenelton2024.pages.dev · github.com/boehnenelton
+Format_Creator:  Elton Boehnen
+RELATIONAL_ID:   a2929b87-f07f-48b6-bf16-a89a211a369a
 """
 
 import html as html_mod

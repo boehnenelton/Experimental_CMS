@@ -2,12 +2,12 @@
 Library:        gemini_showcase_intro.py
 Family:         Core
 Description:    
-Version:        2.0.3
-Date:           Unknown
+Version:        2.0.4
+Date:           2026-11-12
 Author:         Elton Boehnen
 Contact:        eltonboehnen@gmail.com | boehnenelton2024.pages.dev | github.com/boehnenelton
 Format_Creator: Elton Boehnen
-RELATIONAL_ID:  87227baa-cba4-4263-b3df-609716dee068
+RELATIONAL_ID:  67600c4c-5191-4529-959c-19f0aad182ee
 """
 
 #!/usr/bin/env python3
@@ -59,7 +59,7 @@ term = Terminal()
 
 def cinematic_startup():
     """Phase 1: Cinematic Startup Sequence"""
-    os.system('cls' if os.name == 'nt' else 'clear')
+    print("\033[2J\033[H", end="", flush=True)  # ANSI clear; no shell spawn (audit hardening 2026-11-12)
     
     # 1. Banners (art)
     print(RED_ANSI)
@@ -149,7 +149,7 @@ def main_loop():
             if choice == "4. Exit" or choice is None:
                 break
             
-            os.system('cls' if os.name == 'nt' else 'clear')
+            print("\033[2J\033[H", end="", flush=True)  # ANSI clear; no shell spawn (audit hardening 2026-11-12)
             draw_header(term)
             print(term.move_y(2))
             
@@ -165,7 +165,7 @@ def main_loop():
             
             print(f"\n{RED_ANSI}Press any key to return to menu...{RESET_ANSI}")
             term.inkey()
-            os.system('cls' if os.name == 'nt' else 'clear')
+            print("\033[2J\033[H", end="", flush=True)  # ANSI clear; no shell spawn (audit hardening 2026-11-12)
 
 if __name__ == "__main__":
     try:

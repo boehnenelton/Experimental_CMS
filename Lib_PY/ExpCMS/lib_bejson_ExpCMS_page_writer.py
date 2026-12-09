@@ -5,9 +5,11 @@ Description:    Owning Writer module for Page and PageContent entities adhering 
 Version:        2.0.0
 Author:         Elton Boehnen · boehnenelton2024@gmail.com · boehnenelton2024.pages.dev · github.com/boehnenelton
 Date:           2026-10-24
-RELATIONAL_ID:  4f3b8901-2e11-4f32-9b21-8c4d7e1a5b99
+RELATIONAL_ID:  5a558f25-19b0-4f52-a872-57b2a4f4afa6
 """
 import os
+import threading
+_WRITER_LOCK = threading.RLock()
 import sys
 import uuid
 import re

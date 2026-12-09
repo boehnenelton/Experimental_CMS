@@ -1,13 +1,14 @@
 """
-Library:        lib_bejson_HTML_html3_showcase.py
-Family:         HTML
-Description:    BECSS-compliant showcase components and grids.
-Version:        3.1.1
-Date:           2026-06-05
-Author:         Elton Boehnen
-Contact:        eltonboehnen@gmail.com | boehnenelton2024.pages.dev | github.com/boehnenelton
-Format_Creator: Elton Boehnen
-RELATIONAL_ID:  afc421ad-190f-49b3-8e69-d53a5de18d3f
+Library:         lib_bejson_HTML_html3_showcase.py
+Family:          HTML
+Module Purpose:  Implements runtime functionality and logic for lib_bejson_HTML_html3_showcase.py.
+Architecture:    BEJSON 104 Ecosystem Component maintaining strict schema integrity, field map caching, and standardized runtime contracts.
+Version:         3.1.1
+Release_Version: 300
+Date:            2026-06-05
+Author:          Elton Boehnen · boehnenelton2024@gmail.com · boehnenelton2024.pages.dev · github.com/boehnenelton
+Format_Creator:  Elton Boehnen
+RELATIONAL_ID:   afc421ad-190f-49b3-8e69-d53a5de18d3f
 """
 
 import html as html_mod

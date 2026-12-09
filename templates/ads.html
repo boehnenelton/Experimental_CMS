@@ -38,6 +38,7 @@
     <div class="c-card" style="width: 100%; max-width: 450px;">
         <h2 class="c-card__title" id="modal-title">Create Ad Unit</h2>
         <form method="POST" style="display: flex; flex-direction: column; gap: 16px; margin-top: 20px;">
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
             <input type="hidden" name="ad_uuid" id="form-ad-uuid">
             <input type="hidden" name="active" id="form-ad-active" value="true">
             <div>

@@ -1,14 +1,20 @@
 """
 Library:         lib_bejson_Core_bejson_schema.py
 Family:          Core
-Module Purpose:  Implements runtime functionality and logic for lib_bejson_Core_bejson_schema.py.
-Architecture:    MFDB provides multi-file database federation coordinating a 104a central manifest (104a.mfdb.bejson) with dense 104 entity tables, supporting atomic transaction locks and cross-disk relational foreign keys.
-Version:         2.3.0
+Module Purpose:  Schema field-list registry (project v1.4.0, chunker v5 entity/manifest) plus schema extract and validate-against helpers.
+Architecture:    Format-level BEJSON layer that works on any BEJSON document (104, 104a, 104db) through positional Fields/Values and the field-map cache. It does not orchestrate MFDB and is not specific to 104db.
+Format_Scope:    104 | 104a | 104db (generic)
+Glossary:        BEJSON 104, 104a and 104db are the three file formats (Format_Version). 104db = ONE file holding 2+ entity types
+                 (Record_Type_Parent discriminator, null-padding). MFDB is NOT a format and NOT 104db: it is a layer made of one 104a manifest
+                 (104a.mfdb.bejson) plus dense 104 entity files linked by Parent_Hierarchy. MFDB-132 = an MFDB packed into one Chunked-104a document.
+Version:         2.3.5
 Release_Version: 300
-Date:            2026-09-06
+Date:            2026-11-09
 Author:          Elton Boehnen · boehnenelton2024@gmail.com · boehnenelton2024.pages.dev · github.com/boehnenelton
 Format_Creator:  Elton Boehnen
-RELATIONAL_ID:   4a7e2f91-8c3b-4d6a-b5e0-1f9c3a7d2e84
+RELATIONAL_ID:   14f55724-2384-44a2-bd8c-4128a7046256
+
+CHANGE (2026-11-09): Google Search support removed (tool, parameter and schema/profile column), per project decision.
 """
 
 import json
@@ -21,10 +27,10 @@ from typing import Any, Dict, List, Optional, Union
 # ===========================================================================
 
 # 1. Project Management v1.4.0 (22 Fields)
-# Aligns ProjectService with official tracking standards.
-# field names corrected from PascalCase to snake_case per BEJSON spec §14.7.
-# NOTE: This is a breaking schema migration — any persisted data using old field names
-#       (Project_ID, Project_Name, etc.) must be migrated before using this schema.
+# Field list for ProjectService records (snake_case names per BEJSON spec §14.7).
+# The lowercase 'record_type_parent' column is a snake_case discriminator. BEJSON 104db requires
+# the exact name 'Record_Type_Parent' plus per-field Record_Type_Parent ownership, so this list is not
+# a valid 104db Fields array by itself.
 SCHEMA_PROJECT_v140 = [
     {"name": "record_type_parent",    "type": "string"},  # 0
     {"name": "project_id",            "type": "string"},  # 1
@@ -51,7 +57,8 @@ SCHEMA_PROJECT_v140 = [
 ]
 
 # 2. MFDB Chunker v5 Entity (6 Fields)
-# Authoritative for project file contents.
+# Authoritative for project file contents. Entity-file field list: dense BEJSON 104, one entity per file,
+# no Record_Type_Parent column (that discriminator exists only in 104db).
 SCHEMA_MFDB_ENTITY_v5 = [
     {"name": "version",   "type": "string"},
     {"name": "file_path", "type": "string"},
@@ -62,6 +69,7 @@ SCHEMA_MFDB_ENTITY_v5 = [
 ]
 
 # 3. MFDB Chunker v5 Manifest (9 Fields)
+# Row fields of the BEJSON 104a manifest (104a.mfdb.bejson) that registers the entity files.
 SCHEMA_MFDB_MANIFEST_v5 = [
     {"name": "entity_name",    "type": "string"},
     {"name": "file_path",      "type": "string"},
@@ -74,9 +82,8 @@ SCHEMA_MFDB_MANIFEST_v5 = [
     {"name": "tags",           "type": "string"},
 ]
 
-# 4. AI Model Registry — Gemini v2.1.2 (Positional Integrity Fix)
-# Renamed from SCHEMA_MODEL_REGISTRY to SCHEMA_MODEL_REGISTRY_GEMINI (v2.2.0)
-# to eliminate collision with SCHEMA_MODEL_REGISTRY_OPENROUTER in openrouter.py.
+# 4. AI Model Registry — Gemini v2.1.2
+# Named SCHEMA_MODEL_REGISTRY_GEMINI to stay distinct from SCHEMA_MODEL_REGISTRY_OPENROUTER (openrouter.py).
 SCHEMA_MODEL_REGISTRY_GEMINI = {
     "Format": "BEJSON",
     "Format_Version": "104a",
@@ -87,15 +94,14 @@ SCHEMA_MODEL_REGISTRY_GEMINI = {
         {"name": "model_id",              "type": "string"},  # 1
         {"name": "currently_active",      "type": "boolean"}, # 2
         {"name": "thinking_enabled",      "type": "boolean"}, # 3
-        {"name": "google_search_enabled", "type": "boolean"}, # 4
-        {"name": "flag",                  "type": "string"},  # 5 (unused; e.g. "paid")
-        {"name": "service",               "type": "string"},  # 6 (unused; e.g. "image")
+        {"name": "flag",                  "type": "string"},  # 4 (unused; e.g. "paid")
+        {"name": "service",               "type": "string"},  # 5 (unused; e.g. "image")
     ],
     "Values": [
-        ["Gemini 3.6 Flash", "gemini-3.6-flash", True, True, True, "", ""],
-        ["Gemini 3.1 Pro (Preview)", "gemini-3.1-pro-preview", False, True, True, "", ""],
-        ["Gemini 3.1 Flash-Lite", "gemini-3.1-flash-lite", False, False, False, "", ""],
-        ["Gemini 2.5 Flash", "gemini-2.5-flash", False, False, False, "", ""]
+        ["Gemini 3.6 Flash", "gemini-3.6-flash", True, True, "", ""],
+        ["Gemini 3.1 Pro (Preview)", "gemini-3.1-pro-preview", False, True, "", ""],
+        ["Gemini 3.1 Flash-Lite", "gemini-3.1-flash-lite", False, False, "", ""],
+        ["Gemini 2.5 Flash", "gemini-2.5-flash", False, False, "", ""]
     ]
 }
 
@@ -103,11 +109,13 @@ SCHEMA_MODEL_REGISTRY_GEMINI = {
 # UTILITY FUNCTIONS
 # ===========================================================================
 
+# Returns a copy of a document's schema: all header keys and Fields, with Values emptied. Works for any BEJSON version.
 def bejson_schema_extract(doc: Dict[str, Any]) -> Dict[str, Any]:
     schema = doc.copy()
     schema["Values"] = []
     return schema
 
+# True when the document's Fields match schema_fields in count, names and types (order-sensitive).
 def bejson_schema_validate_against(doc: Dict[str, Any], schema_fields: List[Dict[str, Any]]) -> bool:
     doc_fields = doc.get("Fields", [])
     if len(doc_fields) != len(schema_fields):

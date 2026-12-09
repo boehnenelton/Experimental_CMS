@@ -1,4 +1,4 @@
-# RELATIONAL_GUID: 26838dbe-6b80-4528-afd4-4afa0ce31c09
+# RELATIONAL_GUID:  0f8112f4-ddb0-4b94-a950-02a23fb89b09
 # VERSION: v3.11.0
 # CREDITS: Elton Boehnen (github.com/boehnenelton)
 # FILE: EXPCMS.py
@@ -80,8 +80,12 @@ import threading
 import http.server
 import socketserver
 import json
+import re
+import hmac
+import secrets
+import logging
 from pathlib import Path
-from flask import Flask, render_template, request, redirect, url_for, flash, send_from_directory
+from flask import Flask, render_template, request, redirect, url_for, flash, send_from_directory, session, abort
 from werkzeug.utils import secure_filename
 
 # Add Lib to path — migrated off the frozen Lib_EXPCMS isolation copies onto
@@ -102,6 +106,9 @@ from lib_bejson_ExpCMS_html import html_widget, html_info_box
 from lib_bejson_ExpCMS_chunker_wrapper import CMS_Chunker_Wrapper
 from lib_bejson_ExpCMS_mfdb_chunker_v6 import safe_extract_zip
 import lib_bejson_Core_mfdb_core as MFDBCore
+from lib_bejson_Core_bejson_path_guard import bejson_safe_join
+
+logger = logging.getLogger(__name__)
 
 # --- Flask App Initialization ---
 import mimetypes
@@ -123,30 +130,128 @@ app = Flask(__name__,
 # Falls back to a random per-process key if EXPCMS_SECRET_KEY isn't set,
 # so flash messages/sessions still work out of the box, but a real
 # deployment should set the env var to something persistent.
-app.secret_key = os.environ.get("EXPCMS_SECRET_KEY") or uuid.uuid4().hex
+app.secret_key = os.environ.get("EXPCMS_SECRET_KEY") or secrets.token_hex(32)
+app.config["MAX_CONTENT_LENGTH"] = int(os.environ.get("EXPCMS_MAX_UPLOAD_MB", "50")) * 1024 * 1024
+app.config["SESSION_COOKIE_HTTPONLY"] = True
+app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
+app.config["SESSION_COOKIE_SECURE"] = os.environ.get("EXPCMS_COOKIE_SECURE", "").strip().lower() in ("1", "true", "yes")
 app.jinja_env.add_extension('jinja2.ext.do')
 
-# BUGFIX (2026-08-12, audit L7): version strings were hardcoded and
-# stale in three separate templates ("3.1" while the project was
-# actually 3.9.0). Single source of truth now: Project_Version from
-# .bejson_project.json (the project-wide version, not this one file's
-# own header version), exposed to every template.
+ALLOWED_MEDIA_EXTS = {
+    ".png", ".jpg", ".jpeg", ".gif", ".webp", ".avif", ".ico",
+    ".mp4", ".webm", ".mp3", ".wav", ".ogg",
+    ".pdf", ".txt", ".json", ".bejson", ".csv", ".md"
+}
+MAX_MEDIA_ZIP_MEMBERS = 500
+MAX_MEDIA_ZIP_UNCOMPRESSED = 100 * 1024 * 1024  # 100MB
+
+def _is_safe_url(raw_url: str) -> bool:
+    if not raw_url:
+        return True
+    norm = re.sub(r"[\x00-\x20]+", "", raw_url).lower()
+    if norm.startswith(("javascript:", "vbscript:", "data:")):
+        return False
+    return True
+
 def _get_expcms_version() -> str:
-    try:
-        with open(os.path.join(BASE_DIR, ".bejson_project.json"), encoding="utf-8") as _f:
-            return json.load(_f).get("Project_Version", "unknown")
-    except Exception:
-        return "unknown"
+    for fname in ("bejson_project.json", ".bejson_project.json"):
+        p = os.path.join(BASE_DIR, fname)
+        if os.path.exists(p):
+            try:
+                with open(p, encoding="utf-8") as _f:
+                    return json.load(_f).get("Project_Version", "unknown")
+            except Exception:
+                pass
+    return "unknown"
 
 EXPCMS_VERSION = _get_expcms_version()
+_BECSS_CSS_CACHE = CSS_CORE.format(**COLOR)
+
+def generate_csrf_token() -> str:
+    tok = session.get("_csrf_token")
+    if not tok:
+        tok = secrets.token_hex(32)
+        session["_csrf_token"] = tok
+    return tok
+
+@app.before_request
+def _security_gates():
+    # Optional / fail-closed admin token auth when EXPCMS_ADMIN_TOKEN is configured
+    admin_token = os.environ.get("EXPCMS_ADMIN_TOKEN", "").strip()
+    if admin_token and request.endpoint not in ("login", "static"):
+        hdr_tok = request.headers.get("X-Admin-Token", "")
+        if not session.get("_admin_authed") and not (hdr_tok and hmac.compare_digest(hdr_tok, admin_token)):
+            if request.method == "GET":
+                return redirect(url_for("login"))
+            abort(403)
+
+    # Mandatory CSRF validation on all state-mutating requests
+    if request.method in ("POST", "PUT", "DELETE", "PATCH"):
+        expected = session.get("_csrf_token", "")
+        supplied = request.form.get("csrf_token") or request.headers.get("X-CSRF-Token") or ""
+        if not expected or not supplied or not hmac.compare_digest(str(supplied), str(expected)):
+            abort(403)
+
+@app.route('/login', methods=['GET', 'POST'])
+def login():
+    admin_token = os.environ.get("EXPCMS_ADMIN_TOKEN", "").strip()
+    if not admin_token:
+        return redirect(url_for('dashboard'))
+    if request.method == 'POST':
+        supplied = request.form.get("token", "").strip()
+        if supplied and hmac.compare_digest(supplied, admin_token):
+            session.clear()
+            session["_admin_authed"] = True
+            session["_csrf_token"] = secrets.token_hex(32)
+            flash("Authenticated.")
+            return redirect(url_for('dashboard'))
+        flash("Invalid access token.", "error")
+    tok = generate_csrf_token()
+    return (
+        '<!doctype html><html><body style="background:#000;color:#fff;font-family:monospace;padding:40px;">'
+        '<h2>EXPCMS Admin Login</h2>'
+        '<form method="POST">'
+        f'<input type="hidden" name="csrf_token" value="{tok}">'
+        '<input type="password" name="token" placeholder="Admin Token" required style="padding:8px;">'
+        '<button type="submit" style="padding:8px 16px;background:#DE2626;color:#fff;border:none;">LOGIN</button>'
+        '</form></body></html>'
+    )
+
+@app.route('/logout', methods=['POST'])
+def logout():
+    session.pop("_admin_authed", None)
+    return redirect(url_for('login'))
+
+@app.after_request
+def _add_security_headers(response):
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("X-Frame-Options", "SAMEORIGIN")
+    response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+    response.headers.setdefault("Cache-Control", "no-store")
+    return response
+
+@app.errorhandler(403)
+def handle_403(err):
+    return "Forbidden (CSRF or authentication check failed)", 403
+
+@app.errorhandler(404)
+def handle_404(err):
+    return "Not Found", 404
+
+@app.errorhandler(413)
+def handle_413(err):
+    flash("Upload rejected: file exceeds maximum allowed size.", "error")
+    return redirect(url_for('dashboard'))
+
+@app.errorhandler(500)
+def handle_500(err):
+    app.logger.exception("Unhandled server error")
+    return "Internal Server Error", 500
 
 @app.context_processor
 def inject_html3():
-    # Render master CSS
-    becss_css = CSS_CORE.format(**COLOR)
     return dict(
-        becss_css=becss_css,
-        sidebar_html=get_sidebar_html(),
+        becss_css=_BECSS_CSS_CACHE,
         html_card=html_card,
         html_stats_bar=html_stats_bar,
         html_code_box=html_code_box,
@@ -154,7 +259,8 @@ def inject_html3():
         html_table=html_table,
         html_widget=html_widget,
         html_info_box=html_info_box,
-        expcms_version=EXPCMS_VERSION
+        expcms_version=EXPCMS_VERSION,
+        csrf_token=generate_csrf_token
     )
 
 # BUGFIX (2026-08-12, audit L6): removed serve_assets()/'/assets/<path>' -
@@ -181,6 +287,7 @@ with app.app_context():
     cms.mount_system()
 
 # --- Preview Server State ---
+_preview_lock = threading.Lock()
 _preview_srv = {
     "thread": None,
     "httpd": None,
@@ -202,7 +309,8 @@ def about():
 def landing_editor():
     if request.method == 'POST':
         cms.add_global_config("landing_mode", request.form.get('landing_mode'))
-        cms.add_global_config("landing_html", request.form.get('landing_html'))
+        raw_landing = request.form.get('landing_html') or ""
+        cms.add_global_config("landing_html", MFDB_CMS_Manager._sanitize_imported_html(raw_landing) if raw_landing else "")
         cms.add_global_config("landing_image", request.form.get('landing_image'))
         flash('Landing page configuration updated')
         return redirect(url_for('landing_editor'))
@@ -211,10 +319,17 @@ def landing_editor():
     assets = cms.get_assets()
     return render_template("landing_editor.html", configs=configs, assets=assets)
 
+ALLOWED_CONFIG_KEYS = {"site_title", "site_tagline", "base_url"}
+
 @app.route('/config', methods=['GET', 'POST'])
 def config():
     if request.method == 'POST':
         for key, value in request.form.items():
+            if key not in ALLOWED_CONFIG_KEYS:
+                continue
+            if key == "base_url" and value and not _is_safe_url(value):
+                flash('Rejected unsafe base_url scheme.', 'error')
+                return redirect(url_for('config'))
             cms.add_global_config(key, value)
         flash('Configuration updated')
         return redirect(url_for('config'))
@@ -297,7 +412,12 @@ def media_upload():
             skipped += 1
             return False
 
-        # Safe filename — handle unicode/special-char filenames from mobile
+        ext_check = os.path.splitext(original_filename)[-1].lower()
+        if ext_check not in ALLOWED_MEDIA_EXTS:
+            errors.append(f"{original_filename}: file type '{ext_check}' not permitted")
+            return False
+
+        # Safe filename - handle unicode/special-char filenames from mobile
         safe_name = secure_filename(original_filename)
         if not safe_name:
             # secure_filename strips everything if name is all non-ASCII;
@@ -333,9 +453,16 @@ def media_upload():
             continue
         try:
             if f.filename.endswith('.zip'):
-                # Zip bundle import
+                # Zip bundle import with zip-bomb bounds (SEC-C3)
                 with zipfile.ZipFile(f, 'r') as z:
-                    for name in z.namelist():
+                    infos = z.infolist()
+                    if len(infos) > MAX_MEDIA_ZIP_MEMBERS:
+                        raise ValueError(f"Media zip exceeds max entries ({len(infos)} > {MAX_MEDIA_ZIP_MEMBERS})")
+                    total_uncompressed = sum(i.file_size for i in infos)
+                    if total_uncompressed > MAX_MEDIA_ZIP_UNCOMPRESSED:
+                        raise ValueError(f"Media zip exceeds max uncompressed size ({total_uncompressed} bytes)")
+                    for info in infos:
+                        name = info.filename
                         if name.startswith('__MACOSX') or name.endswith('/'):
                             continue
                         folder = _sanitize_folder_label(os.path.dirname(name))
@@ -365,11 +492,16 @@ def media_upload():
 
 @app.route('/media/serve/<path:filename>')
 def serve_media(filename):
-    # Try exact path first (in case of hierarchy on disk)
-    if os.path.exists(os.path.join(cms.assets_dir, filename)):
-        return send_from_directory(cms.assets_dir, filename)
-    # Fallback to flat lookup (organized by folder in DB but flat on disk)
-    base = os.path.basename(filename)
+    try:
+        candidate = bejson_safe_join(cms.assets_dir, filename)
+    except ValueError:
+        abort(404)
+    if os.path.isfile(candidate):
+        rel = os.path.relpath(candidate, cms.assets_dir)
+        return send_from_directory(cms.assets_dir, rel)
+    base = secure_filename(os.path.basename(filename))
+    if not base:
+        abort(404)
     return send_from_directory(cms.assets_dir, base)
 
 @app.route('/media/delete/<filename>', methods=['POST'])
@@ -400,10 +532,15 @@ def _load_entity_doc_via_manifest(manifest_path: str, entity_name: str) -> dict:
 @app.route('/categories', methods=['GET', 'POST'])
 def categories():
     if request.method == 'POST':
-        name = request.form.get('name')
-        slug = request.form.get('slug')
-        desc = request.form.get('description')
-        feed = request.form.get('feed_type')
+        name = (request.form.get('name') or '').strip()
+        raw_slug = (request.form.get('slug') or '').strip().lower()
+        slug = re.sub(r'[^a-z0-9_-]+', '-', raw_slug).strip('-')
+        desc = (request.form.get('description') or '').strip()
+        feed = (request.form.get('feed_type') or 'blog').strip()
+
+        if not name or not slug or slug in ('apps', 'assets', 'css', 'static', 'templates'):
+            flash('Invalid category name or reserved/empty slug.')
+            return redirect(url_for('categories'))
 
         existing = MFDBCore.mfdb_core_load_entity(cms.content_manifest, "Category")
         is_update = any(c["category_slug"] == slug for c in existing)
@@ -497,19 +634,25 @@ def import_html_submit():
         if not fname.lower().endswith(('.html', '.htm')):
             errors.append(f"{f.filename}: not an HTML file, skipped")
             continue
+        tmp_path = None
         try:
             with tempfile.NamedTemporaryFile(suffix='.html', delete=False) as tmp:
                 tmp.write(f.read())
                 tmp_path = tmp.name
             fallback_title = os.path.splitext(fname)[0].replace('_', ' ').replace('-', ' ').strip()
             result = cms.import_html_as_page(tmp_path, category=category, author_uuid=author_uuid, fallback_title=fallback_title)
-            os.unlink(tmp_path)
             if result:
                 success += 1
             else:
                 errors.append(f"{f.filename}: import failed")
         except Exception as exc:
             errors.append(f"{f.filename}: {exc}")
+        finally:
+            if tmp_path and os.path.exists(tmp_path):
+                try:
+                    os.unlink(tmp_path)
+                except OSError:
+                    pass
 
     msg = f"Imported {success} page(s)."
     if errors:
@@ -527,22 +670,33 @@ def edit_page_view(p):
 
 @app.route('/save', methods=['POST'])
 def save_page():
-    uuid_val = request.form.get('page_uuid')
-    title = request.form.get('title')
+    uuid_val = (request.form.get('page_uuid') or '').strip()
+    title = (request.form.get('title') or '').strip()
+    if not title:
+        flash("Page title is required.")
+        return redirect(url_for('edit_page', uuid=uuid_val) if uuid_val else url_for('new_page'))
     # BUGFIX: an unselected/blank category previously saved as category_fk=""
     # which matches no Category record, silently dropping the page from every
     # feed on the exported site. Fall back to 'uncategorized' like /import does.
     cat = request.form.get('category_fk', '').strip() or 'uncategorized'
-    ptype = request.form.get('page_type')
+    ptype = (request.form.get('page_type') or 'article').strip()
     html_body = request.form.get('html_body')
     if html_body:
         html_body = MFDB_CMS_Manager._sanitize_imported_html(html_body)
     
     content_data = {"html_body": html_body}
     if ptype == 'video':
-        content_data["video_url"] = request.form.get('video_url')
+        v_url = (request.form.get('video_url') or '').strip()
+        if v_url and not _is_safe_url(v_url):
+            flash("Invalid video URL scheme; page not saved.")
+            return redirect(url_for('edit_page', uuid=uuid_val) if uuid_val else url_for('new_page'))
+        content_data["video_url"] = v_url
     elif ptype == 'pdf-viewer':
-        content_data["pdf_url"] = request.form.get('pdf_url')
+        p_url = (request.form.get('pdf_url') or '').strip()
+        if p_url and not _is_safe_url(p_url):
+            flash("Invalid PDF URL scheme; page not saved.")
+            return redirect(url_for('edit_page', uuid=uuid_val) if uuid_val else url_for('new_page'))
+        content_data["pdf_url"] = p_url
     elif ptype == 'source-code':
         source_files_json = request.form.get('source_files_json')
         if source_files_json:
@@ -595,12 +749,21 @@ def apps():
         app_dir = os.path.join(cms.apps_dir, app_uuid)
         os.makedirs(app_dir, exist_ok=True)
 
+        entry = secure_filename(entry) or 'index.html'
+        if not app_file or not app_file.filename:
+            shutil.rmtree(app_dir, ignore_errors=True)
+            flash("App import rejected: no file uploaded.", "error")
+            return redirect(url_for('apps'))
         if app_file:
             fname = secure_filename(app_file.filename)
+            if not fname:
+                shutil.rmtree(app_dir, ignore_errors=True)
+                flash("App import rejected: invalid filename.", "error")
+                return redirect(url_for('apps'))
             fpath = os.path.join(app_dir, fname)
             app_file.save(fpath)
             
-            if fname.endswith('.zip'):
+            if fname.lower().endswith('.zip'):
                 MAX_APP_ZIP_MEMBERS = 2000
                 MAX_APP_ZIP_UNCOMPRESSED = 200 * 1024 * 1024  # 200MB
                 try:
@@ -637,7 +800,7 @@ def apps():
             else:
                 entry = fname
                 
-        cms.create_app(name, desc, cat, feat_img, entry)
+        cms.create_app(name, desc, cat, feat_img, entry, app_uuid=app_uuid)
         flash("App imported successfully")
         return redirect(url_for('apps'))
 
@@ -656,7 +819,10 @@ def app_delete(uuid):
 def navigation():
     if request.method == 'POST':
         label = request.form.get('label')
-        url = request.form.get('url')
+        url = request.form.get('url', '').strip()
+        if not _is_safe_url(url):
+            flash('Rejected unsafe URL scheme.', 'error')
+            return redirect(url_for('navigation'))
         cms.add_nav_link(label, url)
         flash('Navigation link added')
         return redirect(url_for('navigation'))
@@ -704,7 +870,10 @@ def ads():
     if request.method == 'POST':
         name = request.form.get('name')
         img = request.form.get('image_url')
-        link = request.form.get('link_url')
+        link = request.form.get('link_url', '').strip()
+        if not _is_safe_url(link):
+            flash('Rejected unsafe ad URL scheme.', 'error')
+            return redirect(url_for('ads'))
         zone = request.form.get('zone')
         uuid_val = request.form.get('ad_uuid')
         active = request.form.get('active') == 'true'
@@ -747,17 +916,61 @@ def preview_page(uuid):
     uses in _build_page: <www_root>/<category_slug>/<page_slug>/)."""
     page_data = cms.get_full_page_data(uuid)
     if page_data:
-        cat_slug = page_data.get("category_fk") or "uncategorized"
-        page_slug = page_data.get("slug")
+        raw_cat = page_data.get("category_fk") or "uncategorized"
+        cats = MFDBCore.mfdb_core_load_entity(cms.content_manifest, "Category")
+        cat_rec = next((c for c in cats if c.get("category_uuid") == raw_cat or c.get("category_slug") == raw_cat), None)
+        cat_slug = (cat_rec.get("category_slug") if cat_rec else raw_cat) or "uncategorized"
+        page_slug = page_data.get("slug") or page_data.get("page_slug")
         if page_slug:
-            page_path = os.path.join(WWW_ROOT, cat_slug, page_slug, "index.html")
+            try:
+                page_path = bejson_safe_join(WWW_ROOT, cat_slug, page_slug, "index.html")
+            except ValueError:
+                abort(404)
             if os.path.exists(page_path):
-                return open(page_path, encoding='utf-8', errors='replace').read(), 200, {'Content-Type': 'text/html'}
-    # fallback: serve the homepage with a notice
-    flash(f"Page {uuid} not yet built — run Build Site first.")
-    return redirect(url_for('build_site'))
+                with open(page_path, encoding='utf-8', errors='replace') as pf:
+                    return pf.read(), 200, {'Content-Type': 'text/html'}
+    flash(f"Page {uuid} not yet built - run Build Site first.")
+    return redirect(url_for('system_tools'))
 
-@app.route('/build')
+def _stop_preview_server_internal():
+    with _preview_lock:
+        if _preview_srv["running"] and _preview_srv["httpd"]:
+            _preview_srv["httpd"].shutdown()
+            _preview_srv["httpd"].server_close()
+            _preview_srv["httpd"] = None
+            _preview_srv["running"] = False
+            return True
+    return False
+
+def _start_preview_server_internal():
+    import functools
+    with _preview_lock:
+        if _preview_srv["running"]:
+            return False
+        os.makedirs(WWW_ROOT, exist_ok=True)
+        class _HardenedPreviewHandler(http.server.SimpleHTTPRequestHandler):
+            def end_headers(self):
+                self.send_header("X-Content-Type-Options", "nosniff")
+                super().end_headers()
+            def list_directory(self, path):
+                self.send_error(403, "Directory listing disabled")
+                return None
+        handler = functools.partial(_HardenedPreviewHandler, directory=WWW_ROOT)
+        socketserver.TCPServer.allow_reuse_address = True
+        preview_host = os.environ.get("EXPCMS_PREVIEW_HOST", "127.0.0.1")
+        if preview_host not in ("127.0.0.1", "localhost", "::1"):
+            logger.warning(
+                "EXPCMS_PREVIEW_HOST=%s exposes the preview server beyond loopback.",
+                preview_host,
+            )
+        httpd = socketserver.TCPServer((preview_host, _preview_srv["port"]), handler)
+        _preview_srv["httpd"] = httpd
+        _preview_srv["thread"] = threading.Thread(target=httpd.serve_forever, daemon=True)
+        _preview_srv["running"] = True
+        _preview_srv["thread"].start()
+        return True
+
+@app.route('/build', methods=['POST'])
 def build_site():
     try:
         from EXPCMS_Builder import EXPCMS_Builder
@@ -767,55 +980,35 @@ def build_site():
             output_dir=WWW_ROOT
         )
         builder.build_site()
-        flash("Site built successfully! Reloading Preview Server...")
+        flash("Site built successfully!")
         if _preview_srv["running"]:
-            srv_stop()
-            srv_start()
+            _stop_preview_server_internal()
+            _start_preview_server_internal()
     except Exception:
         app.logger.exception("Site build failed")
-        flash("Build failed — see server log for the full traceback.")
+        flash("Build failed - see server log for the full traceback.")
     return redirect(url_for('dashboard'))
 
 @app.route('/preview_srv')
 def preview_manager():
     status = _preview_srv["running"]
-    url = f"http://{request.host.split(':')[0]}:{_preview_srv['port']}"
+    _phost = os.environ.get('EXPCMS_PREVIEW_HOST', '127.0.0.1')
+    url = f"http://{_phost}:{_preview_srv['port']}"
     return render_template("preview_manager.html", running=status, url=url)
 
-@app.route('/srv/start')
+@app.route('/srv/start', methods=['POST'])
 def srv_start():
-    if not _preview_srv["running"]:
-        def run_srv():
-            import functools
-            handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=WWW_ROOT)
-            socketserver.TCPServer.allow_reuse_address = True
-            # BUGFIX (2026-08-18, audit NEW-H2): this was hardcoded to bind
-            # "" (0.0.0.0). H1 (pkg25) locked the *admin* app to loopback by
-            # default, but this preview server - which serves the built
-            # site, including hosted standalone apps (see NEW-H3) - was
-            # missed and stayed on all interfaces with no auth. Mirrors the
-            # H1 pattern: env-driven, loopback default, loud warning if
-            # overridden.
-            preview_host = os.environ.get("EXPCMS_PREVIEW_HOST", "127.0.0.1")
-            if preview_host not in ("127.0.0.1", "localhost"):
-                print(f"WARNING: EXPCMS_PREVIEW_HOST={preview_host} exposes the "
-                      f"preview server (unauthenticated, serves built site + "
-                      f"hosted apps) beyond loopback.")
-            _preview_srv["httpd"] = socketserver.TCPServer((preview_host, _preview_srv["port"]), handler)
-            _preview_srv["httpd"].serve_forever()
-        
-        _preview_srv["thread"] = threading.Thread(target=run_srv, daemon=True)
-        _preview_srv["running"] = True  # Set before thread starts to prevent double-start race
-        _preview_srv["thread"].start()
-        flash("Preview server started")
+    try:
+        if _start_preview_server_internal():
+            flash("Preview server started")
+    except OSError as exc:
+        app.logger.exception("Preview server failed to bind")
+        flash(f"Preview server failed to start: {exc}", "error")
     return redirect(url_for('preview_manager'))
 
-@app.route('/srv/stop')
+@app.route('/srv/stop', methods=['POST'])
 def srv_stop():
-    if _preview_srv["running"] and _preview_srv["httpd"]:
-        _preview_srv["httpd"].shutdown()
-        _preview_srv["httpd"].server_close()
-        _preview_srv["running"] = False
+    if _stop_preview_server_internal():
         flash("Preview server stopped")
     return redirect(url_for('preview_manager'))
 
@@ -868,163 +1061,9 @@ def backup_restore():
 def backup_download(filename):
     return send_from_directory(chunker.backup_dir, filename, as_attachment=True)
 
-# --- HTML3 Integration ---
-_SIDEBAR_ICONS = {
-    "layout-dashboard": '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>',
-    "list":             '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>',
-    "plus-circle":      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/></svg>',
-    "folder":           '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>',
-    "layout":           '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="9" y1="21" x2="9" y2="9"/></svg>',
-    "image":            '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>',
-    "cpu":              '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/><line x1="9" y1="1" x2="9" y2="4"/><line x1="15" y1="1" x2="15" y2="4"/><line x1="9" y1="20" x2="9" y2="23"/><line x1="15" y1="20" x2="15" y2="23"/><line x1="20" y1="9" x2="23" y2="9"/><line x1="20" y1="14" x2="23" y2="14"/><line x1="1" y1="9" x2="4" y2="9"/><line x1="1" y1="14" x2="4" y2="14"/></svg>',
-    "globe":            '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>',
-    "link":             '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>',
-    "users":            '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>',
-    "radio":            '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="2"/><path d="M16.24 7.76a6 6 0 0 1 0 8.49m-8.48-.01a6 6 0 0 1 0-8.49m11.31-2.82a10 10 0 0 1 0 14.14m-14.14 0a10 10 0 0 1 0-14.14"/></svg>',
-    "settings":         '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>',
-    "sliders":          '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg>',
-    "archive":          '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="21 8 21 21 3 21 3 8"/><rect x="1" y="3" width="22" height="5"/><line x1="10" y1="12" x2="14" y2="12"/></svg>',
-    "monitor":          '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>',
-    "terminal":         '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>',
-    "info":             '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>',
-    "file-text":        '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><polyline points="10 9 9 9 8 9"/></svg>',
-    "chevron-right":    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>',
-}
-
-def _sidebar_icon(name, size=13):
-    """Return an inline SVG for the given icon name, sized to `size`px."""
-    svg = _SIDEBAR_ICONS.get(name, _SIDEBAR_ICONS["info"])
-    return f'<span style="display:inline-flex;align-items:center;width:{size}px;height:{size}px;flex-shrink:0;">{svg}</span>'
-
-_sidebar_cache = None
-
-def get_sidebar_html():
-    global _sidebar_cache
-    if _sidebar_cache is not None:
-        return _sidebar_cache
-
-    groups = [
-        {
-            "id": "grp-main",
-            "label": "Main",
-            "icon": "layout-dashboard",
-            "links": [
-                ("/",               "layout-dashboard", "Dashboard"),
-                ("/pages",          "list",             "Pages"),
-                ("/new",            "plus-circle",      "New Page"),
-                ("/import",         "file-text",        "HTML Import"),
-                ("/categories",     "folder",           "Categories"),
-                ("/landing_editor", "layout",           "Landing Page"),
-            ]
-        },
-        {
-            "id": "grp-media",
-            "label": "Media & Assets",
-            "icon": "image",
-            "links": [
-                ("/media", "image", "Media Library"),
-                ("/apps",  "cpu",   "Standalone Apps"),
-            ]
-        },
-        {
-            "id": "grp-site",
-            "label": "Site Management",
-            "icon": "globe",
-            "links": [
-                ("/navigation", "link",  "Navigation"),
-                ("/authors",    "users", "Authors"),
-                ("/ads",        "radio", "Ad Rotator"),
-            ]
-        },
-        {
-            "id": "grp-system",
-            "label": "System",
-            "icon": "settings",
-            "links": [
-                ("/config",      "sliders", "Global Config"),
-                ("/backups",     "archive", "Backups"),
-                ("/preview_srv", "monitor", "Preview Server"),
-                ("/system",      "terminal","Build & Tools"),
-                ("/about",       "info",    "About"),
-            ]
-        },
-    ]
-
-    html_parts = [
-        '<style>',
-        '.c-sidebar-group { margin-bottom: 4px; }',
-        '.c-sidebar-group__btn {',
-        '  width: 100%; background: none; border: none; padding: 8px 12px;',
-        '  display: flex; align-items: center; gap: 8px; cursor: pointer;',
-        '  color: var(--text-main); font-family: var(--font-mono);',
-        '  font-size: 0.6rem; text-transform: uppercase; letter-spacing: 0.08em;',
-        '  font-weight: 700; border-radius: 4px; transition: background 0.15s;',
-        '  text-align: left;',
-        '}',
-        '.c-sidebar-group__btn:hover { background: var(--primary); color: #fff; }',
-        '.c-sidebar-group__btn[aria-expanded="true"] { color: var(--text-main); }',
-        '.c-sidebar-group__chevron { margin-left: auto; transition: transform 0.2s; display: inline-flex; align-items: center; width: 12px; height: 12px; flex-shrink: 0; transform: rotate(90deg); }',
-        '.c-sidebar-group__btn[aria-expanded="false"] .c-sidebar-group__chevron { transform: rotate(0deg); }',
-        '.c-sidebar-group__links { display: none; padding-left: 8px; }',
-        '.c-sidebar-group__links--open { display: block; }',
-        '.c-sidebar__link { display: flex; align-items: center; gap: 8px; padding: 7px 12px; font-size: 0.75rem; color: var(--text-main); text-decoration: none; border-radius: 4px; transition: background 0.15s, color 0.15s; border-left: 2px solid transparent; }',
-        '.c-sidebar__link:hover { background: var(--primary); color: #fff; }',
-        '.c-sidebar__link--active { background: var(--primary); color: #fff; font-weight: 600; border-left: 2px solid var(--primary); }',
-        '.c-sidebar__link svg { width: 13px; height: 13px; flex-shrink: 0; }',
-        '</style>',
-        '<nav id="admin-sidebar-nav">',
-    ]
-
-    for group in groups:
-        gid = group["id"]
-        html_parts.append('<div class="c-sidebar-group">')
-        html_parts.append(
-            f'<button class="c-sidebar-group__btn" '
-            f'aria-expanded="true" '
-            f'onclick="toggleGroup(\'{gid}\')">'
-            f'{_sidebar_icon(group["icon"], 12)}'
-            f'{group["label"]}'
-            f'<span class="c-sidebar-group__chevron">{_sidebar_icon("chevron-right", 12)}</span>'
-            f'</button>'
-        )
-        html_parts.append(f'<div class="c-sidebar-group__links c-sidebar-group__links--open" id="{gid}">')
-        for url, icon, label in group["links"]:
-            html_parts.append(
-                f'<a href="{url}" class="c-sidebar__link" data-path="{url}">'
-                f'{_sidebar_icon(icon, 13)}{label}</a>'
-            )
-        html_parts.append('</div></div>')
-
-    html_parts.append('</nav>')
-    html_parts.append('''<script>
-function toggleGroup(id) {
-    const links = document.getElementById(id);
-    const btn = links.previousElementSibling;
-    const isOpen = links.classList.contains('c-sidebar-group__links--open');
-    links.classList.toggle('c-sidebar-group__links--open', !isOpen);
-    btn.setAttribute('aria-expanded', (!isOpen).toString());
-}
-// Auto-expand group containing current page and mark active link
-(function(){
-    const current = window.location.pathname;
-    document.querySelectorAll('.c-sidebar__link').forEach(function(a) {
-        const match = current === '/'
-            ? a.dataset.path === '/'
-            : current.startsWith(a.dataset.path) && a.dataset.path !== '/';
-        if (match) {
-            a.classList.add('c-sidebar__link--active');
-            const group = a.closest('.c-sidebar-group__links');
-            if (group) {
-                group.classList.add('c-sidebar-group__links--open');
-                group.previousElementSibling.setAttribute('aria-expanded','true');
-            }
-        }
-    });
-})();
-</script>''')
-
-    _sidebar_cache = '\n'.join(html_parts)
-    return _sidebar_cache
+def create_app():
+    """WSGI application factory for production servers (gunicorn/waitress)."""
+    return app
 
 if __name__ == '__main__':
     # SECURITY (2026-08-11, audit finding H1): this app has no
@@ -1040,6 +1079,10 @@ if __name__ == '__main__':
         _run_debug = _run_debug_env.strip().lower() in ("1", "true", "yes")
     else:
         _run_debug = _run_host in ("127.0.0.1", "localhost", "::1")
+    if _run_host not in ("127.0.0.1", "localhost", "::1") and not os.environ.get("EXPCMS_ADMIN_TOKEN", "").strip():
+        raise RuntimeError(
+            "Non-loopback EXPCMS_HOST requires EXPCMS_ADMIN_TOKEN to be set (fail-closed auth policy)."
+        )
     if _run_host not in ("127.0.0.1", "localhost", "::1") and _run_debug:
         raise RuntimeError(
             "EXPCMS_DEBUG=1 with non-loopback EXPCMS_HOST is BLOCKED. "

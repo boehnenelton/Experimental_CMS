@@ -2,12 +2,12 @@
 Library:        architect_demo.py
 Family:         Core
 Description:    
-Version:        2.0.3
-Date:           Unknown
+Version:        2.0.4
+Date:           2026-11-12
 Author:         Elton Boehnen
 Contact:        eltonboehnen@gmail.com | boehnenelton2024.pages.dev | github.com/boehnenelton
 Format_Creator: Elton Boehnen
-RELATIONAL_ID:  a35eae58-460c-4002-be55-789491ab57d5
+RELATIONAL_ID:  6e2f3616-54d2-4d62-9418-e1d6fb20103b
 """
 
 #!/usr/bin/env python3
@@ -81,4 +81,4 @@ All paths are resolved via the `Paths` entity.
                 if val == '1':
                     # Toggle visibility logic simulation
                     layout["sidebar"].visible = not layout["sidebar"].visible
-            os.system('cls' if os.name == 'nt' else 'clear')
+            print("\033[2J\033[H", end="", flush=True)  # ANSI clear; no shell spawn (audit hardening 2026-11-12)

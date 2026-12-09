@@ -2,12 +2,12 @@
 Library:        engine_demo.py
 Family:         Core
 Description:    
-Version:        2.0.3
-Date:           Unknown
+Version:        2.0.4
+Date:           2026-11-12
 Author:         Elton Boehnen
 Contact:        eltonboehnen@gmail.com | boehnenelton2024.pages.dev | github.com/boehnenelton
 Format_Creator: Elton Boehnen
-RELATIONAL_ID:  fdd8d06e-89f7-4f59-a706-9fad6230504d
+RELATIONAL_ID:  3ced8fd0-2aef-43e0-afee-35affa31d9f1
 """
 
 #!/usr/bin/env python3
@@ -30,7 +30,7 @@ from rich.live import Live
 def run(term, console):
     RED_ACCENT = "#DE2626"
     
-    os.system('cls' if os.name == 'nt' else 'clear')
+    print("\033[2J\033[H", end="", flush=True)  # ANSI clear; no shell spawn (audit hardening 2026-11-12)
     console.print(Panel("[bold white]ENGINE MODULE: KINETIC FEEDBACK[/bold white]", border_style="#DE2626"))
     
     with Progress(

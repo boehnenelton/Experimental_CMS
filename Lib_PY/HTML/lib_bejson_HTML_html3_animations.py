@@ -1,13 +1,14 @@
 """
-Library:        lib_bejson_HTML_html3_animations.py
-Family:         HTML
-Description:    BECSS-compliant CSS animations and cinematic reveals.
-Version:        3.0.0
-Date:           2026-05-29
-Author:         Elton Boehnen
-Contact:        eltonboehnen@gmail.com | boehnenelton2024.pages.dev | github.com/boehnenelton
-Format_Creator: Elton Boehnen
-RELATIONAL_ID:  4f351f77-1d02-45dc-beed-502c2bf56acc
+Library:         lib_bejson_HTML_html3_animations.py
+Family:          HTML
+Module Purpose:  Implements runtime functionality and logic for lib_bejson_HTML_html3_animations.py.
+Architecture:    BEJSON 104 Ecosystem Component maintaining strict schema integrity, field map caching, and standardized runtime contracts.
+Version:         3.0.0
+Release_Version: 300
+Date:            2026-05-29
+Author:          Elton Boehnen · boehnenelton2024@gmail.com · boehnenelton2024.pages.dev · github.com/boehnenelton
+Format_Creator:  Elton Boehnen
+RELATIONAL_ID:   4f351f77-1d02-45dc-beed-502c2bf56acc
 """
 
 VERSION = "3.0.0"
@@ -54,7 +55,6 @@ def html_intro_terminal(lines, impact_callback=""):
     BECSS Terminal typewriter boot sequence.
     """
     import json
-    # XSS Remediation: Secure Data Bridging (prevent </script> breakout)
     lines_json = json.dumps(lines).replace("</", "<\\/")
     callback_js = f"if (typeof window['{impact_callback}'] === 'function') window['{impact_callback}']();" if impact_callback else ""
     
@@ -71,7 +71,6 @@ def html_intro_terminal(lines, impact_callback=""):
                 setTimeout(function() {{
                     var div = document.createElement('div');
                     div.className = 'c-terminal-line';
-                    // XSS Remediation: Use textContent instead of innerHTML
                     div.textContent = text;
                     el.appendChild(div);
                     if (index === lines.length - 1) {{

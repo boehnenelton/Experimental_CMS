@@ -1,70 +1,54 @@
 """
-Library:        lib_bejson_Core_bejson_path_guard.py
-Family:         Core
-Description:    Secure path resolver and boundary protection logic.
-Version:        1.4.0
-Date:           2026-08-08
-Author:         Elton Boehnen
-Contact:        eltonboehnen@gmail.com | boehnenelton2024.pages.dev | github.com/boehnenelton
-Format_Creator: Elton Boehnen
-RELATIONAL_ID:  324449f9-54ee-4634-8fe1-ac064eba4d25
-
-RECONCILE (2026-08-08): Cross-checked against libraries.zip's Core-family
-update package (dated 2026-08-07), which independently fixed the same
-sibling-directory bypass using Path.is_relative_to() with a pre-3.9
-fallback. This file's existing fix (Path.relative_to() in a try/except
-ValueError) is functionally equivalent and sufficient - is_relative_to()
-is implemented the same way internally, and the pre-3.9 fallback branch
-is dead code under this project's Python >=3.10 floor. Kept this file's
-implementation as canonical.
-Also fixed a pre-existing drift bug in this file: the header Version
-field said 1.1.0 while the internal VERSION constant at the bottom of
-the file said 1.3.0 - two different numbers for the same file, in
-violation of policy. Both now read 1.4.0.
-
-BUGFIX (2026-08-05): bejson_safe_join()'s traversal check was a string
-.startswith() comparison, bypassable via a sibling directory sharing a
-name prefix with base_dir. Fixed using Path.relative_to() for real
-path-segment containment. See BUGFIX_path_guard_traversal.md.
+Library:         lib_bejson_Core_bejson_path_guard.py
+Family:          Core
+Module Purpose:  Path-traversal guard and storage-path resolution; includes the check that an MFDB entity's Parent_Hierarchy cannot escape the MFDB root, plus safe_extract_zip() for zip-slip-safe archive extraction.
+Architecture:    Path security helper. Only _bejson_mfdb_escapes_root relates to MFDB (it validates the relative Parent_Hierarchy path of an entity file); nothing here is 104db-specific.
+Format_Scope:    None, except _bejson_mfdb_escapes_root (MFDB Parent_Hierarchy containment)
+Glossary:        BEJSON 104, 104a and 104db are the three file formats (Format_Version). 104db = ONE file holding 2+ entity types
+                 (Record_Type_Parent discriminator, null-padding). MFDB is NOT a format and NOT 104db: it is a layer made of one 104a manifest
+                 (104a.mfdb.bejson) plus dense 104 entity files linked by Parent_Hierarchy. MFDB-132 = an MFDB packed into one Chunked-104a document.
+Version:         1.3.1
+Release_Version: 300
+Date:            2026-10-30
+Changelog:
+  1.3.1 - 2026-10-30: _bejson_mfdb_escapes_root treats absolute paths (POSIX root, drive letter) as escaping the MFDB root. Previously an absolute file_path to an existing file outside the root validated as VALID.
+Author:          Elton Boehnen · boehnenelton2024@gmail.com · boehnenelton2024.pages.dev · github.com/boehnenelton
+Format_Creator:  Elton Boehnen
+RELATIONAL_ID:   4ba3f2f5-5917-4ba6-b552-c9e3899c5a74
 """
 
 import os
+import stat
 from pathlib import Path
 
+# Joins paths under base_dir and raises if the resolved result is outside it (blocks .. traversal and sibling-prefix tricks).
 def bejson_safe_join(base_dir: str, *paths: str) -> str:
     """
     Safely join paths and ensure the result is within the base_dir.
-    Mitigates path traversal attacks (Phase 2).
-
-    BUGFIX (2026-08-05): the containment check used to be a plain string
-    `.startswith()` comparison, which is bypassable by any sibling directory
-    that happens to share the same name prefix - e.g. base_dir "/x/Data" vs
-    a crafted path resolving to "/x/Data_secrets/leak.txt": the string
-    "/x/Data_secrets/leak.txt".startswith("/x/Data") is True even though
-    that path is not inside base_dir at all. Reproduced against this exact
-    function with base_dir="Data" and a '../Data_secrets/leak.txt' style
-    target - it resolved and returned with no exception raised. This guard
-    is the actual traversal check used when extracting untrusted zip member
-    names during MFDBArchive.mount() and CMS backup restore, so a crafted
-    archive with a sibling-prefixed member name could have written outside
-    the intended root. Fixed by using Path.relative_to(), which checks real
-    path-segment containment instead of a string prefix.
+    Blocks path traversal, including sibling-directory prefix bypasses.
     """
     base_path = Path(base_dir).resolve()
     # Handle environment variables in paths if any
     resolved_paths = [os.path.expandvars(p) for p in paths]
     target_path = base_path.joinpath(*resolved_paths).resolve()
 
-    try:
-        target_path.relative_to(base_path)
-    except ValueError:
+    is_inside = target_path == base_path
+    if not is_inside:
+        try:
+            is_inside = target_path.is_relative_to(base_path)
+        except AttributeError:
+            is_inside = base_path in target_path.parents
+
+    if not is_inside:
         raise ValueError(f"Path traversal detected: {target_path} is outside of {base_path}")
 
     return str(target_path)
 
+
+# Resolves a path through the environment layer (placeholders, storage root) so callers stay free of absolute paths.
 def resolve_storage_path(path: str) -> str:
     """
-    Standardized resolve_path utility for environment abstraction (Phase 1).
+    Standardized resolve_path utility for environment abstraction.
     Prioritizes $BEJSON_STORAGE_ROOT.
     """
     storage_root = os.environ.get("BEJSON_STORAGE_ROOT")
@@ -75,12 +59,13 @@ def resolve_storage_path(path: str) -> str:
     if not path:
         return storage_root
 
-    # Standardize absolute paths from legacy hardcoding (if encountered)
+    # Map absolute Android storage paths onto the configured storage root
     if path.startswith("/storage/emulated/0"):
         return path.replace("/storage/emulated/0", storage_root)
         
     return path
 
+# MFDB check: True if a relative path (an entity's Parent_Hierarchy or file_path) would climb above the MFDB root. Normalizes separators and counts depth. This is the only MFDB-aware function in this module.
 def _bejson_mfdb_escapes_root(relative_path: str) -> bool:
     """
     Relative-depth path traversal check.  Normalizes separators then counts
@@ -99,6 +84,9 @@ def _bejson_mfdb_escapes_root(relative_path: str) -> bool:
         False — path stays within root (safe).
     """
     normalized = relative_path.replace("\\", "/")
+    # Absolute paths (POSIX root or a Windows drive letter) are outside the MFDB root by definition.
+    if normalized.startswith("/") or (len(normalized) > 1 and normalized[1] == ":" and normalized[0].isalpha()):
+        return True
     parts = normalized.split("/")
     depth = 0
     for part in parts:
@@ -111,4 +99,27 @@ def _bejson_mfdb_escapes_root(relative_path: str) -> bool:
     return False
 
 
-VERSION = "1.4.0"
+# Extracts every member of an open ZipFile into dest_dir after validating all paths with bejson_safe_join.
+def safe_extract_zip(zf, dest_dir: str) -> None:
+    """
+    Extract every member of an open ZipFile into dest_dir, rejecting the
+    whole archive if any member's name would resolve outside dest_dir
+    (zip-slip: '../' segments, absolute paths, or symlink-style tricks
+    encoded in the name). zipfile.ZipFile.extractall() does NOT do this
+    check itself -- member names are used as-is to build the destination
+    path, so a crafted archive can write anywhere the process can reach.
+    Raises ValueError on the first unsafe member found, before extracting
+    anything, so a malicious zip is rejected atomically rather than
+    partially extracted. Uses bejson_safe_join()'s sibling-directory-safe
+    boundary check (v1.1.0+) rather than a raw prefix test.
+    """
+    dest_path = Path(dest_dir).resolve()
+    for member in zf.infolist():
+        unix_mode = member.external_attr >> 16
+        if unix_mode and (stat.S_ISLNK(unix_mode) or stat.S_ISFIFO(unix_mode) or stat.S_ISBLK(unix_mode) or stat.S_ISCHR(unix_mode) or stat.S_ISSOCK(unix_mode)):
+            raise ValueError(f"Unsafe zip member type (symlink/special file): {member.filename}")
+        bejson_safe_join(str(dest_path), member.filename)
+    zf.extractall(dest_dir)
+
+
+VERSION = "1.3.1"

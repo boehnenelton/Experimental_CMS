@@ -19,7 +19,7 @@ left unescaped.
 Author:         Elton Boehnen
 Contact:        eltonboehnen@gmail.com | boehnenelton2024.pages.dev | github.com/boehnenelton
 Format_Creator: Elton Boehnen
-RELATIONAL_ID:  3c7b2a91-8f4d-4e5c-b6a0-1d9e3f7c2b85
+RELATIONAL_ID:  f20c4cee-2986-4e0a-b3cc-a888d53eb9ef
 
 Changelog:
   1.0.1 - Migrated to ExpCMS Library family (lib_bejson_ExpCMS_*).
@@ -49,6 +49,15 @@ Changelog:
 
 import re
 import html
+import re
+
+def _sanitize_widget_url(raw_url: str) -> str:
+    if not raw_url:
+        return '#'
+    norm = re.sub(r'[\x00-\x20]+', '', str(raw_url)).lower()
+    if norm.startswith(('javascript:', 'vbscript:', 'data:')):
+        return '#'
+    return html.escape(str(raw_url), quote=True)
 
 
 def _new_instance_id() -> str:
@@ -104,7 +113,7 @@ def render_social_links(instance_id: str, links: list) -> str:
     items_html = ""
     for link in links:
         platform = (link.get("platform") or "website").lower()
-        url = html.escape(link.get("url", "#"), quote=True)
+        url = _sanitize_widget_url(link.get("url", "#"))
         _, color, label = PLATFORM_ICONS.get(platform, PLATFORM_ICONS["website"])
         items_html += (
             f'<a class="w-social-{instance_id}__item" href="{url}" '
@@ -141,7 +150,7 @@ def render_cta_box(instance_id: str, heading: str, body: str, button_text: str, 
     heading = html.escape(heading or "Take the next step", quote=True)
     body = html.escape(body or "", quote=True)
     button_text = html.escape(button_text or "Learn More", quote=True)
-    button_url = html.escape(button_url or "#", quote=True)
+    button_url = _sanitize_widget_url(button_url or "#")
 
     return f"""<div class="w-cta-{instance_id}">
     <div class="w-cta-{instance_id}__heading">{heading}</div>

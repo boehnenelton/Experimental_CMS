@@ -1,24 +1,25 @@
 """
-Library:        lib_bejson_HTML_html3_bejson_renderer.py
-Family:         HTML
-Description:    Auto-rendering pipeline for BEJSON documents into HTML3 components.
-Version:        3.1.2
-Date:           2026-06-05
-Author:         Elton Boehnen
-Contact:        eltonboehnen@gmail.com | boehnenelton2024.pages.dev | github.com/boehnenelton
-Format_Creator: Elton Boehnen
-RELATIONAL_ID:  c6b74b1b-bc6a-40cd-a552-fd7c7793a34e
+Library:         lib_bejson_HTML_html3_bejson_renderer.py
+Family:          HTML
+Module Purpose:  Implements runtime functionality and logic for lib_bejson_HTML_html3_bejson_renderer.py.
+Architecture:    BEJSON 104db provides single-file multi-entity relational storage with positional null-padding, Record_Type_Parent discriminator headers, and plain-text LLM readability.
+Version:         3.1.2
+Release_Version: 300
+Date:            2026-06-05
+Author:          Elton Boehnen · boehnenelton2024@gmail.com · boehnenelton2024.pages.dev · github.com/boehnenelton
+Format_Creator:  Elton Boehnen
+RELATIONAL_ID:   c6b74b1b-bc6a-40cd-a552-fd7c7793a34e
 """
 
 import html as html_mod
 import os
 import sys
 import logging
-from lib_bejson_HTML_html3_body import html_card, html_stats_bar, html_description_list
-from lib_bejson_HTML_html3_tables import html_table
-from lib_bejson_HTML_html3_charts import html_chart
-from lib_bejson_HTML_bejson_to_html import bejson_to_html_viewer
-from lib_bejson_HTML_html3_showcase import html_bento_grid
+from .lib_bejson_HTML_html3_body import html_card, html_stats_bar, html_description_list
+from .lib_bejson_HTML_html3_tables import html_table
+from .lib_bejson_HTML_html3_charts import html_chart
+from .lib_bejson_HTML_bejson_to_html import bejson_to_html_viewer
+from .lib_bejson_HTML_html3_showcase import html_bento_grid
 
 # --- Sibling Resolution ---
 LIB_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -119,5 +120,4 @@ def render_bejson(doc, title=None, hint=None):
             return html_table(doc)
 
     except Exception as e:
-        # XSS Remediation: Escape exception string
         return f"<div class='c-card'><h3 class='c-card__title'>Rendering Error</h3><div class='c-card__body'>{html_mod.escape(str(e))}</div></div>"

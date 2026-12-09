@@ -13,7 +13,7 @@ Date:           2026-08-18
 Author:         Elton Boehnen
 Contact:        eltonboehnen@gmail.com | boehnenelton2024.pages.dev | github.com/boehnenelton
 Format_Creator: Elton Boehnen
-RELATIONAL_ID:  a2e8c163-5b4f-4d7a-b9e0-4f1c6a3d8b52
+RELATIONAL_ID:  a6ac16e5-37fd-4392-a8dc-ffbc8f9cc604
 
 Changelog:
   6.3.0 - (2026-08-18) NEW-H1 (audit): do_unchunk() wrote restored files
@@ -51,8 +51,12 @@ Changelog:
   1.0.0 - Initial release.
 """
 import os
+import stat
 import sys
 import json
+import logging
+
+logger = logging.getLogger(__name__)
 import zipfile
 import argparse
 import time
@@ -69,7 +73,7 @@ try:
     import lib_bejson_Core_bejson_core as BEJSONCore
     from lib_bejson_Core_bejson_path_guard import bejson_safe_join
 except ImportError as e:
-    print(f"CRITICAL: Local libraries not found in lib/: {e}")
+    logger.error("CRITICAL: Local libraries not found in lib/: %s", e)
     sys.exit(1)
 
 # ---------------------------------------------------------------------------
@@ -162,15 +166,15 @@ def load_or_create_config(target_path: Path) -> dict:
                     config[k] = v
             return config
         except Exception as e:
-            print(f"Warning: Failed to read config. Error: {e}")
+            logger.warning("Failed to read config: %s", e)
     new_config = dict(DEFAULT_CONFIG)
     new_config["project_name"] = target_path.name
     try:
         with open(config_path, "w") as f:
             json.dump(new_config, f, indent=2)
-        print(f"[*] Created config at {config_path}  (project_name: {new_config['project_name']})")
+        logger.info("Created config at %s (project_name: %s)", config_path, new_config["project_name"])
     except Exception as e:
-        print(f"Warning: Could not create config. Error: {e}")
+        logger.warning("Could not create config: %s", e)
     return new_config
 
 
@@ -245,6 +249,9 @@ def safe_extract_zip(zip_file: zipfile.ZipFile, output_dir: Path) -> None:
     """
     output_dir = output_dir.resolve()
     for member in zip_file.infolist():
+        unix_mode = member.external_attr >> 16
+        if unix_mode and (stat.S_ISLNK(unix_mode) or stat.S_ISFIFO(unix_mode) or stat.S_ISBLK(unix_mode) or stat.S_ISCHR(unix_mode) or stat.S_ISSOCK(unix_mode)):
+            raise ValueError(f"Unsafe zip member type (symlink/special file): {member.filename}")
         bejson_safe_join(str(output_dir), member.filename)  # raises ValueError if unsafe
     zip_file.extractall(str(output_dir))
 
@@ -436,7 +443,7 @@ def get_version_files(manifest_path_arg: str, version: str) -> list:
         entity_doc = BEJSONCore.bejson_core_load_file(str(entity_abs))
         rows = _get_version_rows(entity_doc, entity_name)
         return [{"path": r[E_FILE_PATH], "name": r[E_FILE_NAME], "binary": r[E_IS_BINARY]} for r in rows if r and any(r)]
-    except: return []
+    except Exception: return []
 
 def list_versions(manifest_path: str) -> list[dict]:
     try:

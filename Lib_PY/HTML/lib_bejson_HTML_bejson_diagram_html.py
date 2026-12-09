@@ -1,38 +1,12 @@
 """
-Library:        lib_bejson_HTML_bejson_diagram_html.py
-Family:         HTML
-Description:    Drop-in replacement for lib_bejson_diagram_html.py and the
-                 export half of lib_bejson_validator_diagram.py. Same
-                 public function names (bejson_diagram_export_html,
-                 export_high_fidelity_diagram) so existing call sites don't
-                 need to change — but two things underneath are different:
-
-                 1. SCHEMA: input is now the assembled diagram shape
-                    ({"name", "shapes": [...], "connectors": [...],
-                    "territories": [...]}) under the current center-point +
-                    sizeClass + kind schema, not the retired anchor-system /
-                    flat x-y-w-h schema the old templates expected.
-
-                 2. TEMPLATE: the old CYBERPUNK_TEMPLATE / HI_FI_TEMPLATE
-                    defaulted to a dark theme (Orbitron font, glow filters,
-                    animated dashed flow lines, #050b17 background) despite
-                    the Diagrammer skill's own mandate explicitly banning
-                    dark themes for audit diagrams ("I'll use a dark theme
-                    for this technical map" was literally listed as a
-                    rationalization to STOP on). It needed a bolted-on CSS
-                    override block just to become compliant. The new
-                    default template *is* the Universal Style Policy: white
-                    background, black text/borders, #DE2626 used only
-                    sparingly, Inter + Source Code Pro, flat design, no
-                    glow, no animation. No override needed, none offered —
-                    if a themed viewer is wanted, that's a different,
-                    explicitly-requested deliverable, not this one.
-
-Version:        1.0.0
-Library_Version: 220
+Library:         lib_bejson_HTML_bejson_diagram_html.py
+Family:          HTML
+Module Purpose:  Implements runtime functionality and logic for lib_bejson_HTML_bejson_diagram_html.py.
+Architecture:    MFDB provides multi-file database federation coordinating a 104a central manifest (104a.mfdb.bejson) with dense 104 entity tables, supporting atomic transaction locks and cross-disk relational foreign keys.
+Version:         1.0.0
+Release_Version: 300
 Date:            2026-07-09
-Author:          Elton Boehnen
-Contact:         eltonboehnen@gmail.com | boehnenelton2024.pages.dev | github.com/boehnenelton
+Author:          Elton Boehnen · boehnenelton2024@gmail.com · boehnenelton2024.pages.dev · github.com/boehnenelton
 Format_Creator:  Elton Boehnen
 RELATIONAL_ID:   e5f2a9c7-3b6d-4e1a-9f08-2c5d7a9b3e61
 """

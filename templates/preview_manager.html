@@ -24,9 +24,11 @@
             </div>
             <div>
                 {% if not running %}
-                <a href="/srv/start" class="c-code-box__copy" style="padding: 12px 24px;">START_SERVER</a>
+                <form method="POST" action="/srv/start" style="display:inline;">
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button type="submit" class="c-code-box__copy" style="padding: 12px 24px; cursor: pointer;">START_SERVER</button></form>
                 {% else %}
-                <a href="/srv/stop" class="c-code-box__copy" style="padding: 12px 24px; background: var(--bg-alt); border: 1px solid var(--border); color: var(--text-main);">STOP_SERVER</a>
+                <form method="POST" action="/srv/stop" style="display:inline;">
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button type="submit" class="c-code-box__copy" style="padding: 12px 24px; background: var(--bg-alt); border: 1px solid var(--border); color: var(--text-main); cursor: pointer;">STOP_SERVER</button></form>
                 {% endif %}
             </div>
         </div>

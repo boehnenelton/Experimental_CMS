@@ -1,18 +1,26 @@
 """
-Library:         lib_bejson_Core_bejson_parse.py
-Family:          Core
-Module Purpose:  Rapid indexing and retrieval engine for dense tabular data.
-Architecture:    BEJSON Core provides foundational format parsing, schema enforcement, path security, positional field map caching, and multi-format integration across runtime environments.
-Version:         2.1.0
+Library:        lib_bejson_Core_bejson_parse.py
+Family:         Core
+Description:    Rapid indexing and retrieval engine for dense tabular data.
+Version:        2.1.2
+Date:           2026-10-09
+Author:         Elton Boehnen
+Contact:        eltonboehnen@gmail.com | boehnenelton2024.pages.dev | github.com/boehnenelton
+Format_Creator: Elton Boehnen
+RELATIONAL_ID:  affd461f-b009-44c4-93bc-380e3f557004
 Release_Version: 300
-Date:            2026-05-21
-Author:          Elton Boehnen · boehnenelton2024@gmail.com · boehnenelton2024.pages.dev · github.com/boehnenelton
-Format_Creator:  Elton Boehnen
-RELATIONAL_ID:   5aabb1e7-4375-4500-a211-ec0a3c20029c
+
+Changelog:
+  2.1.1 - AUDIT FIX (best-practices sweep): replaced print() with
+          logging.warning() for the backup-copy exception handler --
+          policy 7.3 forbids print() for logging; this one ran inside
+          real library logic (not a __main__ guard) so it was a genuine
+          violation, not a demo message.
 """
 
 import datetime
 import json
+import logging
 import os
 import shutil
 import tempfile
@@ -75,10 +83,15 @@ def parse_json(text):
     try:
         return json.loads(text)
     except json.JSONDecodeError:
+        # Zero-copy extraction: raw_decode parses in place from the first "{"
+        # instead of materialising a multi-megabyte text[start:end+1] copy.
         start = text.find("{")
-        end = text.rfind("}")
-        if start != -1 and end != -1 and end > start:
-            return json.loads(text[start:end+1])
+        if start != -1:
+            try:
+                obj, _end = json.JSONDecoder().raw_decode(text, start)
+                return obj
+            except json.JSONDecodeError:
+                pass
         raise
 
 def extract_data(data):
@@ -148,7 +161,7 @@ def save_files(proj, files, cfg):
             try:
                 shutil.copytree(target, bak_target)
             except Exception as e:
-                print("Backup warning: " + str(e))
+                logging.warning(f"[Parse] Backup warning: {e}")
     else:
         ts     = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
         target = os.path.join(base_dir, ts + "_" + proj)

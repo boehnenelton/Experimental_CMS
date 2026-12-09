@@ -1,0 +1,137 @@
+<style>
+.c-sidebar-group { margin-bottom: 4px; }
+.c-sidebar-group__btn {
+  width: 100%; background: none; border: none; padding: 8px 12px;
+  display: flex; align-items: center; gap: 8px; cursor: pointer;
+  color: var(--text-main); font-family: var(--font-mono);
+  font-size: 0.6rem; text-transform: uppercase; letter-spacing: 0.08em;
+  font-weight: 700; border-radius: 4px; transition: background 0.15s;
+  text-align: left;
+}
+.c-sidebar-group__btn:hover { background: var(--primary); color: #fff; }
+.c-sidebar-group__btn[aria-expanded="true"] { color: var(--text-main); }
+.c-sidebar-group__chevron { margin-left: auto; transition: transform 0.2s; display: inline-flex; align-items: center; width: 12px; height: 12px; flex-shrink: 0; transform: rotate(90deg); }
+.c-sidebar-group__btn[aria-expanded="false"] .c-sidebar-group__chevron { transform: rotate(0deg); }
+.c-sidebar-group__links { display: none; padding-left: 8px; }
+.c-sidebar-group__links--open { display: block; }
+.c-sidebar__link { display: flex; align-items: center; gap: 8px; padding: 7px 12px; font-size: 0.75rem; color: var(--text-main); text-decoration: none; border-radius: 4px; transition: background 0.15s, color 0.15s; border-left: 2px solid transparent; }
+.c-sidebar__link:hover { background: var(--primary); color: #fff; }
+.c-sidebar__link--active { background: var(--primary); color: #fff; font-weight: 600; border-left: 2px solid var(--primary); }
+.c-sidebar__link svg { width: 13px; height: 13px; flex-shrink: 0; }
+.c-sidebar-icon { display: inline-flex; align-items: center; width: 13px; height: 13px; flex-shrink: 0; }
+.c-sidebar-icon--sm { width: 12px; height: 12px; }
+</style>
+
+{% macro sidebar_svg(name, sm=false) -%}
+<span class="c-sidebar-icon{% if sm %} c-sidebar-icon--sm{% endif %}">
+{%- if name == 'layout-dashboard' -%}
+<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
+{%- elif name == 'list' -%}
+<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>
+{%- elif name == 'plus-circle' -%}
+<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/></svg>
+{%- elif name == 'folder' -%}
+<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+{%- elif name == 'layout' -%}
+<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="9" y1="21" x2="9" y2="9"/></svg>
+{%- elif name == 'image' -%}
+<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
+{%- elif name == 'cpu' -%}
+<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/><line x1="9" y1="1" x2="9" y2="4"/><line x1="15" y1="1" x2="15" y2="4"/><line x1="9" y1="20" x2="9" y2="23"/><line x1="15" y1="20" x2="15" y2="23"/><line x1="20" y1="9" x2="23" y2="9"/><line x1="20" y1="14" x2="23" y2="14"/><line x1="1" y1="9" x2="4" y2="9"/><line x1="1" y1="14" x2="4" y2="14"/></svg>
+{%- elif name == 'globe' -%}
+<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
+{%- elif name == 'link' -%}
+<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
+{%- elif name == 'users' -%}
+<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+{%- elif name == 'radio' -%}
+<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="2"/><path d="M16.24 7.76a6 6 0 0 1 0 8.49m-8.48-.01a6 6 0 0 1 0-8.49m11.31-2.82a10 10 0 0 1 0 14.14m-14.14 0a10 10 0 0 1 0-14.14"/></svg>
+{%- elif name == 'settings' -%}
+<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+{%- elif name == 'sliders' -%}
+<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg>
+{%- elif name == 'archive' -%}
+<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="21 8 21 21 3 21 3 8"/><rect x="1" y="3" width="22" height="5"/><line x1="10" y1="12" x2="14" y2="12"/></svg>
+{%- elif name == 'monitor' -%}
+<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
+{%- elif name == 'terminal' -%}
+<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>
+{%- elif name == 'file-text' -%}
+<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><polyline points="10 9 9 9 8 9"/></svg>
+{%- elif name == 'chevron-right' -%}
+<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
+{%- else -%}
+<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+{%- endif -%}
+</span>
+{%- endmacro %}
+
+{% set sidebar_groups = [
+  {'id': 'grp-main', 'label': 'Main', 'icon': 'layout-dashboard', 'links': [
+    ('/', 'layout-dashboard', 'Dashboard'),
+    ('/pages', 'list', 'Pages'),
+    ('/new', 'plus-circle', 'New Page'),
+    ('/import', 'file-text', 'HTML Import'),
+    ('/categories', 'folder', 'Categories'),
+    ('/landing_editor', 'layout', 'Landing Page'),
+  ]},
+  {'id': 'grp-media', 'label': 'Media & Assets', 'icon': 'image', 'links': [
+    ('/media', 'image', 'Media Library'),
+    ('/apps', 'cpu', 'Standalone Apps'),
+  ]},
+  {'id': 'grp-site', 'label': 'Site Management', 'icon': 'globe', 'links': [
+    ('/navigation', 'link', 'Navigation'),
+    ('/authors', 'users', 'Authors'),
+    ('/ads', 'radio', 'Ad Rotator'),
+  ]},
+  {'id': 'grp-system', 'label': 'System', 'icon': 'settings', 'links': [
+    ('/config', 'sliders', 'Global Config'),
+    ('/backups', 'archive', 'Backups'),
+    ('/preview_srv', 'monitor', 'Preview Server'),
+    ('/system', 'terminal', 'Build & Tools'),
+    ('/about', 'info', 'About'),
+  ]},
+] %}
+
+<nav id="admin-sidebar-nav">
+{% for group in sidebar_groups %}
+  <div class="c-sidebar-group">
+    <button type="button" class="c-sidebar-group__btn" aria-expanded="true" onclick="toggleGroup('{{ group.id }}')">
+      {{ sidebar_svg(group.icon, true) }}
+      {{ group.label }}
+      <span class="c-sidebar-group__chevron">{{ sidebar_svg('chevron-right', true) }}</span>
+    </button>
+    <div class="c-sidebar-group__links c-sidebar-group__links--open" id="{{ group.id }}">
+      {% for url, icon, label in group.links %}
+        <a href="{{ url }}" class="c-sidebar__link" data-path="{{ url }}">{{ sidebar_svg(icon) }}{{ label }}</a>
+      {% endfor %}
+    </div>
+  </div>
+{% endfor %}
+</nav>
+
+<script>
+function toggleGroup(id) {
+    const links = document.getElementById(id);
+    const btn = links.previousElementSibling;
+    const isOpen = links.classList.contains('c-sidebar-group__links--open');
+    links.classList.toggle('c-sidebar-group__links--open', !isOpen);
+    btn.setAttribute('aria-expanded', (!isOpen).toString());
+}
+(function(){
+    const current = window.location.pathname;
+    document.querySelectorAll('.c-sidebar__link').forEach(function(a) {
+        const match = current === '/'
+            ? a.dataset.path === '/'
+            : current.startsWith(a.dataset.path) && a.dataset.path !== '/';
+        if (match) {
+            a.classList.add('c-sidebar__link--active');
+            const group = a.closest('.c-sidebar-group__links');
+            if (group) {
+                group.classList.add('c-sidebar-group__links--open');
+                group.previousElementSibling.setAttribute('aria-expanded','true');
+            }
+        }
+    });
+})();
+</script>

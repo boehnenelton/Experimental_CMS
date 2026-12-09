@@ -2,12 +2,12 @@
 Library:        brand_demo.py
 Family:         Core
 Description:    
-Version:        2.0.3
-Date:           Unknown
+Version:        2.0.4
+Date:           2026-11-12
 Author:         Elton Boehnen
 Contact:        eltonboehnen@gmail.com | boehnenelton2024.pages.dev | github.com/boehnenelton
 Format_Creator: Elton Boehnen
-RELATIONAL_ID:  39d582d0-96f3-4556-8ad0-823cf8b5240d
+RELATIONAL_ID:  12159b64-d7a4-4055-95a2-a65593c4bba6
 """
 
 #!/usr/bin/env python3
@@ -29,7 +29,7 @@ def run(term, console):
     RESET_ANSI = "\033[0m"
     
     while True:
-        os.system('cls' if os.name == 'nt' else 'clear')
+        print("\033[2J\033[H", end="", flush=True)  # ANSI clear; no shell spawn (audit hardening 2026-11-12)
         console.print(Panel("[bold white]BRAND MODULE: VISUAL IDENTITY[/bold white]", border_style="#DE2626"))
         
         print("\n[ 1 ] Block (GEMINI)")

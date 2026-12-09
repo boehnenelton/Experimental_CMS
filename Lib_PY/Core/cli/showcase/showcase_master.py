@@ -2,12 +2,12 @@
 Library:        showcase_master.py
 Family:         Core
 Description:    
-Version:        2.0.3
-Date:           Unknown
+Version:        2.0.4
+Date:           2026-11-12
 Author:         Elton Boehnen
 Contact:        eltonboehnen@gmail.com | boehnenelton2024.pages.dev | github.com/boehnenelton
 Format_Creator: Elton Boehnen
-RELATIONAL_ID:  cf18ca34-5ff0-470f-bb21-d0839c187f51
+RELATIONAL_ID:  11959431-ef04-4214-a149-961130a24817
 """
 
 #!/usr/bin/env python3
@@ -48,7 +48,7 @@ console = Console()
 term = Terminal()
 
 def clear_screen():
-    os.system('cls' if os.name == 'nt' else 'clear')
+    print("\033[2J\033[H", end="", flush=True)  # ANSI clear; no shell spawn (audit hardening 2026-11-12)
 
 def draw_header():
     header = f" GEMINI SHOWCASE v{VERSION} | NUMERIC NAVIGATION MODE "

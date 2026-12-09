@@ -25,9 +25,10 @@
         Compiles all content from the MFDB into a static HTML site in <code>/Processing/www</code>.
         Run this after making content changes to update the live output.
     </p>
-    <a href="/build" class="btn-primary" style="text-decoration: none; display: inline-block;">
+    <form method="POST" action="/build" style="display:inline;">
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button type="submit" class="btn-primary" style="text-decoration: none; display: inline-block;">
         RUN BUILD
-    </a>
+    </button></form>
 </div>
 
 <div class="content-card" style="margin-bottom: 20px;">
@@ -37,6 +38,7 @@
         Run this after manual file edits outside the CMS or after a restore.
     </p>
     <form method="POST" action="/repack" style="display:inline;">
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <button type="submit" class="btn-primary" style="text-decoration: none; display: inline-block; border: none; cursor: pointer;">
             RUN REPACK
         </button>
@@ -51,6 +53,7 @@
     </p>
     <form method="POST" action="/factory_reset"
           onsubmit="return confirm('WARNING: Factory reset will destroy all content. Are you absolutely sure?')">
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <button type="submit"
                 style="background: #DE2626; color: #fff; border: none; cursor: pointer; text-decoration: none; display: inline-block;
                        padding: 14px 28px; border-radius: 8px; font-weight: 700; font-size: 1.05rem;">

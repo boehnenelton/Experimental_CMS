@@ -4,8 +4,8 @@
   "Format_Creator": "Elton Boehnen",
   "Project_Name": "Experimental_CMS",
   "Project_Version": "3.11.0",
-  "Package_Version": "33",
-  "Schema_Version": "1.0.2",
+  "Package_Version": "36",
+  "Schema_Version": "1.8.0",
   "Records_Type": [
     "RootPackage"
   ],
@@ -34,6 +34,20 @@
   "Values": [
     [
       "3.11.0",
+      "pkg36 final cohesion, hardening, and full-sync release",
+      "Final cohesion and hardening pass (PKG 36): extracted inline sidebar HTML/CSS/SVG/JS from EXPCMS.py into templates/_admin_sidebar.html; hardened /save (required title, _is_safe_url on video_url/pdf_url) and /categories (strict slug sanitization and reserved-directory blocking); added thread-safe locking, _prune_stale_html() ISR cleanup, and bejson_safe_join asset guards to EXPCMS_Builder.py; locked, path-guarded, and fixed MediaAsset schema column mapping in lib_bejson_ExpCMS_media_writer.py; replaced library-level print() calls with logging in lib_bejson_ExpCMS_mfdb_chunker_v6.py; verified 100% parity with libraries_104 pkg26 and 0% MFDB archive drift.",
+      "2026-12-08",
+      "Experimental_CMS_v3.11.0_pkg36"
+    ],
+    [
+      "3.11.0",
+      "pkg34 full-spectrum audit remediation & libraries_104 v5.7.3 merge",
+      "Full remediation: merged Lib_PY/Core and Lib_PY/HTML from libraries_104 v5.7.3 (with html3_text.py Python <3.12 SyntaxError fix); added CSRF protection on all POST routes and forms; converted /build, /srv/start, /srv/stop to POST; added fail-closed EXPCMS_ADMIN_TOKEN auth gate; fixed stored XSS in landing_html, authors.html, sidebar nav URLs, and _sanitize_imported_html; added MAX_CONTENT_LENGTH, zip-bomb caps, and media extension allowlist; fixed StandaloneApp UUID mismatch (FUNC-H1) and /preview/<uuid> UUID-to-slug resolution (FUNC-H2); added RLock concurrency guards, entity caching, ISR SHA-256 builds, streaming XML-escaped sitemap, and WSGI create_app() factory; fixed schema_registry.104a.bejson POL-002/drift, resynced MFDB master zips (0% drift), and removed duplicate/docs tracking files.",
+      "2026-12-08",
+      "Experimental_CMS_v3.11.0_pkg34"
+    ],
+    [
+      "3.11.0",
       "pkg31 audit remediation Phase 1",
       "NEW-H1: do_unchunk() (lib_bejson_ExpCMS_mfdb_chunker_v6.py) now routes restored file paths through bejson_safe_join() before writing - rel_path comes from restored entity row data, not zip member names, so the existing per-member zip guard never covered it; a crafted backup could have written outside the unchunk staging dir via a file_path like \"../../../anything\". NEW-H2: preview server (/srv/start, EXPCMS.py) was hardcoded to bind 0.0.0.0; now env-driven via EXPCMS_PREVIEW_HOST with a loopback default and a loud warning if overridden, mirroring the existing EXPCMS_HOST/H1 pattern. NEW-H3: /apps zip-import entry_file (EXPCMS.py) is now run through secure_filename() and required to exist in the extracted zip or the import is rejected; EXPCMS_Builder.py additionally html.escape()s entry_file before interpolating it into the built app-page iframe src and adds sandbox=\"allow-scripts allow-same-origin\" to that iframe. NEW-M5: quarantined Lib_PY/Core/cli/CLI_Doc_Chunker/update-libs.txt - an embedded instruction addressed to an AI/human agent referencing a cracked folder, i.e. a social-engineering/prompt-injection artifact. Not acted on; moved to docs/quarantine/ with provenance note. FLAGGED, NOT FIXED (needs explicit go-ahead per Core library-immutability policy): the same rel_path/no-boundary-check pattern as NEW-H1 exists in Lib_PY/Core/lib_bejson_Core_bejson_chunking.py (bejson_core_chunking_unchunk_chunked_104() and a second unchunk site around line 789, likely resurrect_file/mount) - this is a Core-family lib shared across other apps, so it was not modified this pass. This is Phase 1 of the 2026-08-18 audit remediation plan; Phase 2 (NEW-M1/M2/M3/M4, robustness) targeted for pkg30.",
       "2026-08-18",
@@ -49,14 +63,16 @@
     [
       "3.11.0",
       "pkg33 Taxonomy v2.0 Schema Registry, Owning Writers & E2E Verification",
-      "Instantiated Data/schema_registry.104a.bejson enforcing Policy §10. Migrated workspace database records via dev/migrate_taxonomy_v2.py (injected immutable UUIDv4 primary keys into Category, PageContent, NavLink, SocialLink; remapped category_fk to UUIDs; normalized snake_case prefixes). Extracted single-responsibility Owning Writers in Lib_PY/ExpCMS (CategoryOwningWriter, PageOwningWriter, AuthorOwningWriter, MediaOwningWriter) enforcing Policy §10.4 and Policy §6.2 O(1) field map caching. Updated EXPCMS.py routes and templates for field-map lookups. Executed Playwright E2E test suite achieving 15/15 100% pass rate.",
+      "Instantiated Data/schema_registry.104a.bejson enforcing Policy \u00a710. Migrated workspace database records via dev/migrate_taxonomy_v2.py (injected immutable UUIDv4 primary keys into Category, PageContent, NavLink, SocialLink; remapped category_fk to UUIDs; normalized snake_case prefixes). Extracted single-responsibility Owning Writers in Lib_PY/ExpCMS (CategoryOwningWriter, PageOwningWriter, AuthorOwningWriter, MediaOwningWriter) enforcing Policy \u00a710.4 and Policy \u00a76.2 O(1) field map caching. Updated EXPCMS.py routes and templates for field-map lookups. Executed Playwright E2E test suite achieving 15/15 100% pass rate.",
       "2026-10-24",
       "00-50_2026-10"
     ]
   ],
   "Project_Description": "Schema template for tracking project file. Belongs in the root of each project or package.",
   "Project_GUID": "0188f906-4aef-445a-b4be-5db7398efc8f",
-  "Project_Modified_Date": "2026-10-24T00:50:30Z",
-  "Versioned_UUID": "f43774cd-2b65-425b-aa35-eaa63e853cbb",
-  "Archive_Filename": "Experimental_CMS-V3110-PKG33.zip"
+  "Project_Modified_Date": "2026-12-08T21:32:00Z",
+  "Versioned_UUID": "06a4a4f0-1d34-43cd-9d54-bce4e28c396f",
+  "Archive_Filename": "Experimental_CMS_v3.11.0_pkg36.zip",
+  "Type": "python",
+  "Status": "Active"
 }

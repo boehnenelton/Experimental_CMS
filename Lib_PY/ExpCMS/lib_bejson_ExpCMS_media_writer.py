@@ -2,22 +2,23 @@
 Library:        lib_bejson_ExpCMS_media_writer.py
 Family:         ExpCMS
 Description:    Owning Writer module for MediaAsset entity adhering to Policy §10.1, §10.3, §10.4, and §6.2.
-Version:        2.0.0
+Version:        2.1.0
 Author:         Elton Boehnen · boehnenelton2024@gmail.com · boehnenelton2024.pages.dev · github.com/boehnenelton
-Date:           2026-10-24
-RELATIONAL_ID:  9c4e1203-3f34-4a45-9b23-1d6e9f3b7c12
+Date:           2026-12-08
+RELATIONAL_ID:  c54b0db2-40a9-4cfb-aaec-aff76717b904
 """
 import os
-import sys
+import threading
 import uuid
 import logging
 from datetime import datetime, timezone
-from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 import lib_bejson_Core_bejson_core as BEJSONCore
 import lib_bejson_Core_mfdb_core as MFDBCore
+from lib_bejson_Core_bejson_path_guard import bejson_safe_join
 
+_WRITER_LOCK = threading.RLock()
 logger = logging.getLogger("MediaWriter")
 
 
@@ -58,70 +59,93 @@ class MediaOwningWriter:
         f_map = self._get_field_map(doc)
         results = []
         for row in doc.get("Values", []):
-            rec = {col: _sanitize_cell(row[idx]) for col, idx in f_map.items()}
-            # Backwards compatibility aliases
+            rec = {col: _sanitize_cell(row[idx]) for col, idx in f_map.items() if idx < len(row)}
+            # Backwards compatibility aliases across both asset_uuid and filename schemas
             rec["filename"] = rec.get("asset_filename") or rec.get("filename")
             rec["original_name"] = rec.get("asset_original_name") or rec.get("original_name")
             rec["mime_type"] = rec.get("asset_mime_type") or rec.get("mime_type")
-            rec["size_bytes"] = rec.get("asset_size_bytes") or rec.get("size_bytes")
+            rec["size_bytes"] = rec.get("asset_size_bytes") if rec.get("asset_size_bytes") is not None else (
+                rec.get("size_bytes") if rec.get("size_bytes") is not None else rec.get("file_size")
+            )
             rec["uploaded_at"] = rec.get("asset_uploaded_at") or rec.get("uploaded_at")
             rec["folder"] = rec.get("asset_folder") or rec.get("folder") or ""
             results.append(rec)
         return results
 
-    def add_media_asset(self, filename: str, original_name: str, mime_type: str, size: int, folder: str = "") -> str:
+    def add_media_asset(self, filename: str, original_name: str, mime_type: str, size: int, folder: str = "", file_hash: str = "") -> str:
+        with _WRITER_LOCK:
+            return self._add_media_asset_unlocked(filename, original_name, mime_type, size, folder, file_hash)
+
+    def _add_media_asset_unlocked(self, filename: str, original_name: str, mime_type: str, size: int, folder: str = "", file_hash: str = "") -> str:
         asset_uuid = str(uuid.uuid4())
         now_iso = get_utc_now()
         clean_file = filename.strip()
         clean_orig = original_name.strip()
         clean_mime = mime_type.strip()
         clean_folder = folder.strip()
+        clean_hash = file_hash.strip()
 
         asset_file = self._resolve_asset_file()
         doc = MFDBCore.bejson_core_load_file(asset_file)
         f_map = self._get_field_map(doc)
 
         new_row = [None] * len(f_map)
-        new_row[f_map["asset_uuid"]] = asset_uuid
-        
-        fn_idx = f_map.get("asset_filename", f_map.get("filename", 1))
-        new_row[fn_idx] = clean_file
-        
-        orig_idx = f_map.get("asset_original_name", f_map.get("original_name", 2))
-        new_row[orig_idx] = clean_orig
-        
-        mime_idx = f_map.get("asset_mime_type", f_map.get("mime_type", 3))
-        new_row[mime_idx] = clean_mime
-        
-        size_idx = f_map.get("asset_size_bytes", f_map.get("size_bytes", 4))
-        new_row[size_idx] = int(size)
-
-        up_idx = f_map.get("asset_uploaded_at", f_map.get("uploaded_at", 5))
-        new_row[up_idx] = now_iso
-
-        fold_idx = f_map.get("asset_folder", f_map.get("folder", 6))
-        new_row[fold_idx] = clean_folder
+        if "asset_uuid" in f_map:
+            new_row[f_map["asset_uuid"]] = asset_uuid
+        for key in ("asset_filename", "filename"):
+            if key in f_map:
+                new_row[f_map[key]] = clean_file
+                break
+        for key in ("asset_original_name", "original_name"):
+            if key in f_map:
+                new_row[f_map[key]] = clean_orig
+                break
+        if "file_hash" in f_map:
+            new_row[f_map["file_hash"]] = clean_hash
+        for key in ("asset_size_bytes", "size_bytes", "file_size"):
+            if key in f_map:
+                new_row[f_map[key]] = int(size)
+                break
+        for key in ("asset_mime_type", "mime_type"):
+            if key in f_map:
+                new_row[f_map[key]] = clean_mime
+                break
+        for key in ("asset_uploaded_at", "uploaded_at"):
+            if key in f_map:
+                new_row[f_map[key]] = now_iso
+                break
+        for key in ("asset_folder", "folder"):
+            if key in f_map:
+                new_row[f_map[key]] = clean_folder
+                break
 
         doc.setdefault("Values", []).append(new_row)
         BEJSONCore.bejson_core_atomic_write(asset_file, doc)
         MFDBCore._update_manifest_record_count(self.manifest_path, "MediaAsset", len(doc["Values"]))
 
-        logger.info("Created MediaAsset: %s (UUID: %s)", clean_file, asset_uuid)
-        return asset_uuid
+        returned_id = asset_uuid if "asset_uuid" in f_map else clean_file
+        logger.info("Created MediaAsset: %s (ID: %s)", clean_file, returned_id)
+        return returned_id
 
     def delete_media_asset(self, identifier: str) -> bool:
+        with _WRITER_LOCK:
+            return self._delete_media_asset_unlocked(identifier)
+
+    def _delete_media_asset_unlocked(self, identifier: str) -> bool:
         clean_id = identifier.strip()
         asset_file = self._resolve_asset_file()
         doc = MFDBCore.bejson_core_load_file(asset_file)
         f_map = self._get_field_map(doc)
 
+        uuid_idx = f_map.get("asset_uuid")
+        fn_idx = f_map.get("asset_filename", f_map.get("filename"))
+
         target_idx = None
         target_filename = None
         for i, row in enumerate(doc.get("Values", [])):
-            row_uuid = str(row[f_map["asset_uuid"]]).strip()
-            fn_idx = f_map.get("asset_filename", f_map.get("filename", 1))
-            row_filename = str(row[fn_idx]).strip()
-            if row_uuid == clean_id or row_filename == clean_id:
+            row_uuid = str(row[uuid_idx]).strip() if uuid_idx is not None and uuid_idx < len(row) else ""
+            row_filename = str(row[fn_idx]).strip() if fn_idx is not None and fn_idx < len(row) else ""
+            if (row_uuid and row_uuid == clean_id) or (row_filename and row_filename == clean_id):
                 target_idx = i
                 target_filename = row_filename
                 break
@@ -129,15 +153,15 @@ class MediaOwningWriter:
         if target_idx is None:
             return False
 
-        # Remove physical file if on disk
+        # Remove physical file if on disk (bounded strictly inside assets_dir)
         if target_filename:
-            phys_path = os.path.join(self.assets_dir, target_filename)
-            if os.path.exists(phys_path):
-                try:
+            try:
+                phys_path = bejson_safe_join(self.assets_dir, target_filename)
+                if os.path.isfile(phys_path):
                     os.remove(phys_path)
                     logger.info("Removed physical asset file: %s", phys_path)
-                except Exception as exc:
-                    logger.warning("Could not remove physical file %s: %s", phys_path, exc)
+            except Exception as exc:
+                logger.warning("Could not remove physical file %r: %s", target_filename, exc)
 
         doc["Values"].pop(target_idx)
         BEJSONCore.bejson_core_atomic_write(asset_file, doc)

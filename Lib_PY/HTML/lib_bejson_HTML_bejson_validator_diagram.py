@@ -1,13 +1,14 @@
 """
-Library:        lib_bejson_HTML_bejson_validator_diagram.py
-Family:         HTML
-Description:    Structural integrity checker and high-fidelity BECSS diagram exporter.
-Version:        3.0.0
-Date:           2026-05-29
-Author:         Elton Boehnen
-Contact:        eltonboehnen@gmail.com | boehnenelton2024.pages.dev | github.com/boehnenelton
-Format_Creator: Elton Boehnen
-RELATIONAL_ID:  249df2c9-0b52-436c-938f-66553ac0e460
+Library:         lib_bejson_HTML_bejson_validator_diagram.py
+Family:          HTML
+Module Purpose:  Implements runtime functionality and logic for lib_bejson_HTML_bejson_validator_diagram.py.
+Architecture:    BEJSON 104db provides single-file multi-entity relational storage with positional null-padding, Record_Type_Parent discriminator headers, and plain-text LLM readability.
+Version:         3.0.0
+Release_Version: 300
+Date:            2026-05-29
+Author:          Elton Boehnen · boehnenelton2024@gmail.com · boehnenelton2024.pages.dev · github.com/boehnenelton
+Format_Creator:  Elton Boehnen
+RELATIONAL_ID:   249df2c9-0b52-436c-938f-66553ac0e460
 """
 
 import json
@@ -17,7 +18,7 @@ from datetime import datetime
 import lib_bejson_Core_bejson_validator as CoreValidator
 
 # Reuse template logic from diagram_html for consistency
-from lib_bejson_HTML_bejson_diagram_html import BECSS_DIAGRAM_TEMPLATE
+from .lib_bejson_HTML_bejson_diagram_html import BECSS_DIAGRAM_TEMPLATE
 
 def bejson_validator_diagram_validate_string(json_string):
     """Validates a BEJSON string as a valid Diagrammer structure."""

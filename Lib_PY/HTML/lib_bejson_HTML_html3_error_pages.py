@@ -1,16 +1,17 @@
 """
-Library:        lib_bejson_HTML_html3_error_pages.py
-Family:         HTML
-Description:    Styled BECSS error pages (404, 500) for HTML3 applications.
-Version:        3.0.0
-Date:           2026-05-29
-Author:         Elton Boehnen
-Contact:        eltonboehnen@gmail.com | boehnenelton2024.pages.dev | github.com/boehnenelton
-Format_Creator: Elton Boehnen
-RELATIONAL_ID:  b74d3196-e67a-4b16-9628-aedb93ed302f
+Library:         lib_bejson_HTML_html3_error_pages.py
+Family:          HTML
+Module Purpose:  Implements runtime functionality and logic for lib_bejson_HTML_html3_error_pages.py.
+Architecture:    BEJSON 104 Ecosystem Component maintaining strict schema integrity, field map caching, and standardized runtime contracts.
+Version:         3.0.0
+Release_Version: 300
+Date:            2026-05-29
+Author:          Elton Boehnen · boehnenelton2024@gmail.com · boehnenelton2024.pages.dev · github.com/boehnenelton
+Format_Creator:  Elton Boehnen
+RELATIONAL_ID:   b74d3196-e67a-4b16-9628-aedb93ed302f
 """
 
-from lib_bejson_HTML_html3_page_templates import html_page
+from .lib_bejson_HTML_html3_page_templates import html_page
 
 VERSION = "3.0.0"
 SCRIPT_NAME = "lib_bejson_HTML_html3_error_pages.py"

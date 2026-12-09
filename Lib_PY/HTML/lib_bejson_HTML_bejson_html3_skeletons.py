@@ -1,13 +1,14 @@
 """
-Library:        lib_bejson_HTML_bejson_html3_skeletons.py
-Family:         HTML
-Description:    Authoritative BECSS skeletal templates for HTML3. Implements Cascade Layers, OKLCH tokens, and BEM (c- prefix).
-Version:        3.0.2
-Date:           2026-05-29
-Author:         Elton Boehnen
-Contact:        eltonboehnen@gmail.com | boehnenelton2024.pages.dev | github.com/boehnenelton
-Format_Creator: Elton Boehnen
-RELATIONAL_ID:  cff0408d-6870-415a-8a77-3322a63e5378
+Library:         lib_bejson_HTML_bejson_html3_skeletons.py
+Family:          HTML
+Module Purpose:  Implements runtime functionality and logic for lib_bejson_HTML_bejson_html3_skeletons.py.
+Architecture:    BEJSON 104 Ecosystem Component maintaining strict schema integrity, field map caching, and standardized runtime contracts.
+Version:         3.0.2
+Release_Version: 300
+Date:            2026-05-29
+Author:          Elton Boehnen · boehnenelton2024@gmail.com · boehnenelton2024.pages.dev · github.com/boehnenelton
+Format_Creator:  Elton Boehnen
+RELATIONAL_ID:   cff0408d-6870-415a-8a77-3322a63e5378
 """
 
 import html as html_mod
@@ -63,7 +64,7 @@ BRUTAL_COLOR = {
 
 # Import component CSS
 try:
-    from lib_bejson_HTML_bejson_html3_component_css import COMPONENT_CSS
+    from .lib_bejson_HTML_bejson_html3_component_css import COMPONENT_CSS
 except ImportError:
     COMPONENT_CSS = ""
 

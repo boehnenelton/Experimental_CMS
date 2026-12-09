@@ -1,13 +1,14 @@
 """
-Library:        lib_bejson_HTML_bejson_html3_component_css.py
-Family:         HTML
-Description:    Central registry for BECSS component styles. Organized into the @layer components layer.
-Version:        3.0.4
-Date:           2026-07-06
-Author:         Elton Boehnen
-Contact:        eltonboehnen@gmail.com | boehnenelton2024.pages.dev | github.com/boehnenelton
-Format_Creator: Elton Boehnen
-RELATIONAL_ID:  48bbe6b8-a1e3-449b-a0e1-e81389f5da50
+Library:         lib_bejson_HTML_bejson_html3_component_css.py
+Family:          HTML
+Module Purpose:  Implements runtime functionality and logic for lib_bejson_HTML_bejson_html3_component_css.py.
+Architecture:    BEJSON 104 Ecosystem Component maintaining strict schema integrity, field map caching, and standardized runtime contracts.
+Version:         3.0.4
+Release_Version: 300
+Date:            2026-07-06
+Author:          Elton Boehnen · boehnenelton2024@gmail.com · boehnenelton2024.pages.dev · github.com/boehnenelton
+Format_Creator:  Elton Boehnen
+RELATIONAL_ID:   48bbe6b8-a1e3-449b-a0e1-e81389f5da50
 """
 
 VERSION = "3.0.4"

@@ -1,41 +1,12 @@
 """
-Library:        lib_bejson_HTML_bejson_diagram_core.py
-Family:         HTML
-Description:    Shared engine for BEJSON diagram loading, validation, and
-                 standalone-HTML export under the CURRENT schema
-                 (center-point shapes, single center-connector, sizeClass
-                 dimensions, Territories, MFDB per-shape-entity
-                 architecture with _fk linkage). Not meant to be imported
-                 directly by callers outside this family — use
-                 lib_bejson_HTML_bejson_diagram_validator.py or
-                 lib_bejson_HTML_bejson_diagram_html.py, which expose the
-                 legacy-compatible public function names and delegate here.
-
-                 Replaces lib_bejson_validator_diagram.py and
-                 lib_bejson_diagram_html.py, both of which targeted the
-                 retired anchor-system (0-7) / flat x-y-w-h schema, and
-                 both of which had real correctness bugs beyond just being
-                 out of date — see references/BUGFIX_REPORT.md for the
-                 full list, but the headline one: the old validator's
-                 bejson_validator_diagram_validate_string() called a
-                 generic BEJSON syntax checker and then returned True
-                 UNCONDITIONALLY regardless of what it found — it never
-                 actually checked diagram-specific structure at all,
-                 despite defining E_DIAGRAM_RELATIONAL_ERROR and
-                 E_DIAGRAM_INVALID_ANCHOR error codes that were never once
-                 referenced anywhere in the file.
-
-                 Same logic, tested the same way, as the Diagrammer Claude
-                 Skill's scripts/diagram_export.py — kept in sync by hand
-                 since a skill script and a drop-in library live in
-                 different deployment contexts (see file header note in
-                 diagram_export.py). If you fix a bug in one, port it to
-                 the other.
-Version:        1.2.0
-Library_Version: 220
+Library:         lib_bejson_HTML_bejson_diagram_core.py
+Family:          HTML
+Module Purpose:  Implements runtime functionality and logic for lib_bejson_HTML_bejson_diagram_core.py.
+Architecture:    MFDB provides multi-file database federation coordinating a 104a central manifest (104a.mfdb.bejson) with dense 104 entity tables, supporting atomic transaction locks and cross-disk relational foreign keys.
+Version:         1.2.0
+Release_Version: 300
 Date:            2026-07-09
-Author:          Elton Boehnen
-Contact:         eltonboehnen@gmail.com | boehnenelton2024.pages.dev | github.com/boehnenelton
+Author:          Elton Boehnen · boehnenelton2024@gmail.com · boehnenelton2024.pages.dev · github.com/boehnenelton
 Format_Creator:  Elton Boehnen
 RELATIONAL_ID:   c4a8e2f1-9d3b-4a7e-8c05-1f6b3e9a7d24
 """
@@ -220,11 +191,34 @@ def _boxes_overlap(a: Dict[str, float], b: Dict[str, float]) -> bool:
 # If you add a new structural rule the live app enforces (or a new class of
 # error you've hit in practice), add a check for it here — don't assume
 # "validate_diagram() returned []" implies more than it does.
+#
+# FIX (N6): bump this whenever a structural rule is added/changed above.
+# Bump it in the same change that adds the rule, not after the fact.
+VALIDATOR_RULES_VERSION = 1
+#
+# There was previously no mechanism to detect drift between this fixed rule
+# set and the live app: if the app grows a new structural rule this
+# function doesn't know about, [] silently reads as "clean" with no signal
+# that the check is now incomplete - exactly the failure mode the comment
+# above warns about, but with nothing to catch it happening. Callers that
+# know their own app's rule-set version can now pass it as app_version;
+# if it's ahead of VALIDATOR_RULES_VERSION, a drift warning is prepended to
+# the issues list. Passing nothing preserves the exact old behavior and
+# the empty-list-means-clean contract for existing callers.
 # ---------------------------------------------------------------------------
 
-def validate_diagram(diagram: Dict[str, Any]) -> List[str]:
+def validate_diagram(diagram: Dict[str, Any], app_version: Optional[int] = None) -> List[str]:
     """Returns a list of human-readable issues. Empty list = clean."""
     issues: List[str] = []
+
+    if app_version is not None and app_version > VALIDATOR_RULES_VERSION:
+        issues.append(
+            f"[VALIDATOR-DRIFT] app_version ({app_version}) is newer than this "
+            f"validator's known rules (VALIDATOR_RULES_VERSION={VALIDATOR_RULES_VERSION}) "
+            f"- results may be incomplete. Check for new structural rules the app "
+            f"enforces that this function doesn't check for yet."
+        )
+
     shape_ids = {s["id"] for s in diagram["shapes"]}
     shapes_by_id = {s["id"]: s for s in diagram["shapes"]}
 

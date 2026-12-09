@@ -1,13 +1,14 @@
 """
-Library:        lib_bejson_HTML_html3_flask.py
-Family:         HTML
-Description:    BECSS-compliant middleware for Flask dashboard generation. RELATIONAL_ID: de2626-flask-optimized-005
-Version:        3.1.0
-Date:           2026-06-03
-Author:         Elton Boehnen
-Contact:        eltonboehnen@gmail.com | boehnenelton2024.pages.dev | github.com/boehnenelton
-Format_Creator: Elton Boehnen
-RELATIONAL_ID:  4bff5e85-c665-46da-ac3e-2f513dd4d376
+Library:         lib_bejson_HTML_html3_flask.py
+Family:          HTML
+Module Purpose:  Implements runtime functionality and logic for lib_bejson_HTML_html3_flask.py.
+Architecture:    MFDB provides multi-file database federation coordinating a 104a central manifest (104a.mfdb.bejson) with dense 104 entity tables, supporting atomic transaction locks and cross-disk relational foreign keys.
+Version:         3.1.0
+Release_Version: 300
+Date:            2026-06-03
+Author:          Elton Boehnen · boehnenelton2024@gmail.com · boehnenelton2024.pages.dev · github.com/boehnenelton
+Format_Creator:  Elton Boehnen
+RELATIONAL_ID:   de2626-f
 """
 
 import os
@@ -25,10 +26,10 @@ SCRIPT_NAME = "lib_bejson_HTML_html3_flask.py"
 RELATIONAL_ID = "de2626-flask-optimized-005"
 
 # Core UI imports
-from lib_bejson_HTML_bejson_html3_skeletons import COLOR, CSS_CORE, HTML_SKELETON
-from lib_bejson_HTML_html3_page_templates import html_page
-from lib_bejson_HTML_html3_tables import html_table
-from lib_bejson_HTML_html3_body import html_stats_bar, html_card, html_card_grid, html_badge
+from .lib_bejson_HTML_bejson_html3_skeletons import COLOR, CSS_CORE, HTML_SKELETON
+from .lib_bejson_HTML_html3_page_templates import html_page
+from .lib_bejson_HTML_html3_tables import html_table
+from .lib_bejson_HTML_html3_body import html_stats_bar, html_card, html_card_grid, html_badge
 
 def list_to_bejson(data_list, entity_name="Entity"):
     """

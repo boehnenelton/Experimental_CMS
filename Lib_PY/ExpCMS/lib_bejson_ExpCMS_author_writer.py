@@ -5,9 +5,11 @@ Description:    Owning Writer module for AuthorProfile entity adhering to Policy
 Version:        2.0.0
 Author:         Elton Boehnen · boehnenelton2024@gmail.com · boehnenelton2024.pages.dev · github.com/boehnenelton
 Date:           2026-10-24
-RELATIONAL_ID:  7a3d9021-1b22-4e33-8a12-9c5d8e2a6b01
+RELATIONAL_ID:  e8f74e0d-33ee-4de4-b46e-5a5ac4de5a3c
 """
 import os
+import threading
+_WRITER_LOCK = threading.RLock()
 import sys
 import uuid
 import logging

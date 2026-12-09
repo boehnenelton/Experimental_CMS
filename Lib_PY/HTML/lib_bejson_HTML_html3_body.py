@@ -1,13 +1,14 @@
 """
-Library:        lib_bejson_HTML_html3_body.py
-Family:         HTML
-Description:    Core UI components refactored to BECSS (BEM + OKLCH) standards. Enhanced with Type Hints and Doctests.
-Version:        3.0.0
-Date:           2026-05-29
-Author:         Elton Boehnen
-Contact:        eltonboehnen@gmail.com | boehnenelton2024.pages.dev | github.com/boehnenelton
-Format_Creator: Elton Boehnen
-RELATIONAL_ID:  d47ab8a2-ecfb-45c3-8524-e25379520559
+Library:         lib_bejson_HTML_html3_body.py
+Family:          HTML
+Module Purpose:  Implements runtime functionality and logic for lib_bejson_HTML_html3_body.py.
+Architecture:    BEJSON 104 Ecosystem Component maintaining strict schema integrity, field map caching, and standardized runtime contracts.
+Version:         3.0.0
+Release_Version: 300
+Date:            2026-05-29
+Author:          Elton Boehnen · boehnenelton2024@gmail.com · boehnenelton2024.pages.dev · github.com/boehnenelton
+Format_Creator:  Elton Boehnen
+RELATIONAL_ID:   d47ab8a2-ecfb-45c3-8524-e25379520559
 """
 
 import html as html_mod

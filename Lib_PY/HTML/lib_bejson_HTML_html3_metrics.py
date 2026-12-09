@@ -1,13 +1,14 @@
 """
-Library:        lib_bejson_HTML_html3_metrics.py
-Family:         HTML
-Description:    BECSS-compliant metrics and statistical visualization components.
-Version:        3.0.0
-Date:           2026-05-29
-Author:         Elton Boehnen
-Contact:        eltonboehnen@gmail.com | boehnenelton2024.pages.dev | github.com/boehnenelton
-Format_Creator: Elton Boehnen
-RELATIONAL_ID:  0924ae30-8050-41a5-ba4a-ab2998fe9c9c
+Library:         lib_bejson_HTML_html3_metrics.py
+Family:          HTML
+Module Purpose:  Implements runtime functionality and logic for lib_bejson_HTML_html3_metrics.py.
+Architecture:    BEJSON 104 Ecosystem Component maintaining strict schema integrity, field map caching, and standardized runtime contracts.
+Version:         3.0.0
+Release_Version: 300
+Date:            2026-05-29
+Author:          Elton Boehnen · boehnenelton2024@gmail.com · boehnenelton2024.pages.dev · github.com/boehnenelton
+Format_Creator:  Elton Boehnen
+RELATIONAL_ID:   0924ae30-8050-41a5-ba4a-ab2998fe9c9c
 """
 
 VERSION = "3.0.0"

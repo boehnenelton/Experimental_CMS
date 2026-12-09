@@ -1,13 +1,14 @@
 """
-Library:        lib_bejson_HTML_html3_feed_templates.py
-Family:         HTML
-Description:    BECSS-compliant feed and content grid templates.
-Version:        3.0.0
-Date:           2026-05-29
-Author:         Elton Boehnen
-Contact:        eltonboehnen@gmail.com | boehnenelton2024.pages.dev | github.com/boehnenelton
-Format_Creator: Elton Boehnen
-RELATIONAL_ID:  b32e3ed2-f435-4732-aaa1-842db35e8a2a
+Library:         lib_bejson_HTML_html3_feed_templates.py
+Family:          HTML
+Module Purpose:  Implements runtime functionality and logic for lib_bejson_HTML_html3_feed_templates.py.
+Architecture:    BEJSON 104 Ecosystem Component maintaining strict schema integrity, field map caching, and standardized runtime contracts.
+Version:         3.0.0
+Release_Version: 300
+Date:            2026-05-29
+Author:          Elton Boehnen · boehnenelton2024@gmail.com · boehnenelton2024.pages.dev · github.com/boehnenelton
+Format_Creator:  Elton Boehnen
+RELATIONAL_ID:   b32e3ed2-f435-4732-aaa1-842db35e8a2a
 """
 
 import html as html_mod
@@ -39,7 +40,7 @@ def html_card_grid(cards, title="Cards", nav_links=None, dark=False):
     
     if nav_links is not None:
         header_html = f'<header class="c-page-header"><h1>{html_mod.escape(title)}</h1></header>'
-        from lib_bejson_HTML_html3_page_templates import html_page
+        from .lib_bejson_HTML_html3_page_templates import html_page
         return html_page(title, header_html + cards_html, nav_links=nav_links, dark=dark)
         
     return cards_html
@@ -88,7 +89,7 @@ def html_feed(entries, title="Feed", nav_links=None, dark=False,
     </section>"""
     
     if nav_links is not None:
-        from lib_bejson_HTML_html3_page_templates import html_page
+        from .lib_bejson_HTML_html3_page_templates import html_page
         return html_page(title, feed_body, nav_links=nav_links, dark=dark, site_url=site_url, active_url=active_url)
         
     return feed_body

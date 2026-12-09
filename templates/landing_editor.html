@@ -6,6 +6,7 @@
     <p class="u-text-muted mb-8">Choose what visitors see first when they land on your site.</p>
 
     <form action="/landing_editor" method="POST" class="c-form">
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <div class="c-field-group mb-8">
             <label class="c-label">LANDING MODE</label>
             <div class="flex gap-6 mt-2">
